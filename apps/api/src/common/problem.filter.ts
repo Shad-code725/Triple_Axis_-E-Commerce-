@@ -36,7 +36,7 @@ export function toApiError(e: unknown): ApiError {
   if (fromDb !== undefined) return fromDb;
   if (e instanceof HttpException) return new ApiError(STATUS_CODES[e.getStatus()] ?? 'internal_error');
   // Express body-parser failures (malformed JSON, body too large) carry a status but are not HttpExceptions.
-  if (typeof e === 'object' && e !== null && 'type' in e && typeof (e as { type: unknown }).type === 'string') {
+  if (typeof e === 'object' && e !== null && 'type' in e && typeof e.type === 'string') {
     const status = (e as { status?: unknown }).status;
     if (typeof status === 'number' && STATUS_CODES[status] !== undefined) return new ApiError(STATUS_CODES[status]);
   }

@@ -30,7 +30,7 @@ export interface SessionResolver {
 export const SESSION_RESOLVER = Symbol('SESSION_RESOLVER');
 
 export class AnonymousSessionResolver implements SessionResolver {
-  async resolve(): Promise<Principal | null> {
-    return null;
+  resolve(): Promise<Principal | null> {
+    return Promise.resolve(null);
   }
 }

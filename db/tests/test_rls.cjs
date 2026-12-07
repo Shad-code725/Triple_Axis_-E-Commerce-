@@ -71,7 +71,7 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
     'INSERT INTO catalog.products (seller_org_id, category_id, title, status, channels) VALUES ($1,$2,$3,$4,$5) RETURNING id',
     [seller, cat, title, status, channels])).id;
   const pA = await product(A, 'A rice', 'active', ['b2c', 'b2b']);
-  const pAdraft = await product(A, 'A draft', 'draft', ['b2c']);
+  await product(A, 'A draft', 'draft', ['b2c']);
   const pBwholesale = await product(B, 'B wholesale only', 'active', ['b2b']);
   await product(B, 'B draft', 'draft', ['b2c']);
   const vA = (await one("INSERT INTO catalog.variants (product_id, sku) VALUES ($1,'A-RICE') RETURNING id", [pA])).id;

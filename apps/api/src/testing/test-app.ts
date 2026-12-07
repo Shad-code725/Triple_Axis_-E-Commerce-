@@ -14,9 +14,9 @@ export const TEST_USER_HEADER = 'X-Test-User';
 export class HeaderSessionResolver implements SessionResolver {
   constructor(private readonly principals: Record<string, Principal>) {}
 
-  async resolve(req: Request): Promise<Principal | null> {
+  resolve(req: Request): Promise<Principal | null> {
     const name = req.get(TEST_USER_HEADER);
-    return name === undefined ? null : (this.principals[name] ?? null);
+    return Promise.resolve(name === undefined ? null : (this.principals[name] ?? null));
   }
 }
 

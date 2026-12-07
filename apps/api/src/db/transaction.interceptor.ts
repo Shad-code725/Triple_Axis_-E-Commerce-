@@ -34,7 +34,7 @@ export class TransactionInterceptor implements NestInterceptor {
     return from(
       this.db.transaction(settings, async (client) => {
         const store = requestContext.getStore() ?? { requestId: req.requestId };
-        return requestContext.run({ ...store, db: client }, () => lastValueFrom(next.handle(), { defaultValue: undefined }));
+        return requestContext.run({ ...store, db: client }, () => lastValueFrom<unknown, undefined>(next.handle(), { defaultValue: undefined }));
       }),
     );
   }

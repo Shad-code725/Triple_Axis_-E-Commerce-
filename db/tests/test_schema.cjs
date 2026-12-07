@@ -36,7 +36,7 @@ async function expectValue(db, name, sql, params, check) {
 
   // ---- identity
   const q = async (sql, p) => (await db.query(sql, p)).rows;
-  const sellerU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000001','Seller Owner') RETURNING id"))[0].id;
+  await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000001','Seller Owner') RETURNING id");
   const shopperU = (await q("INSERT INTO identity.users (email, full_name) VALUES ('Shopper@Example.com','Shopper') RETURNING id"))[0].id;
   const entU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000003','Procurement') RETURNING id"))[0].id;
   const officerU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000004','Officer') RETURNING id"))[0].id;
@@ -128,7 +128,7 @@ async function expectValue(db, name, sql, params, check) {
   await db.query("INSERT INTO payments.ledger_entries (txn_id, account_id, direction, amount) VALUES (gen_random_uuid(), $1, 'debit', 500)", [cash]);
   try { await db.query('COMMIT'); bad('unbalanced transaction is refused at commit', 'commit succeeded'); }
   catch (e) { if (/not balanced/.test(e.message)) ok('unbalanced transaction is refused at commit'); else bad('unbalanced transaction is refused at commit', e.message); }
-  try { await db.query('ROLLBACK'); } catch (e) { /* already rolled back */ }
+  try { await db.query('ROLLBACK'); } catch { /* already rolled back */ }
   await expectOk(db, 'invoice stored', "INSERT INTO payments.invoices (number, order_id, seller_org_id, buyer_user_id, subtotal, tax_total, total) VALUES ('INV-000001',$1,$2,$3,4500,686,5000)", [ord.id, sellerO, shopperU]);
   await expectError(db, 'invoices are append-only', "UPDATE payments.invoices SET total = 1", [], /append-only/);
 
