@@ -1,0 +1,205 @@
+// Runs the six DDL files on a real PostgreSQL engine (PGlite) and checks the rules they claim.
+const fs = require('fs');
+const path = require('path');
+const { PGlite } = require('@electric-sql/pglite');
+
+const dir = process.argv[2];
+let passed = 0;
+const failures = [];
+
+function ok(name) { passed += 1; console.log('  ok  ' + name); }
+function bad(name, why) { failures.push(name + ': ' + why); console.log('  FAIL ' + name + ' -> ' + why); }
+
+async function expectOk(db, name, sql, params) {
+  try { const r = await db.query(sql, params); ok(name); return r; }
+  catch (e) { bad(name, e.message); return null; }
+}
+async function expectError(db, name, sql, params, re) {
+  try { await db.query(sql, params); bad(name, 'expected an error but it succeeded'); }
+  catch (e) { if (re.test(e.message)) ok(name); else bad(name, 'wrong error: ' + e.message); }
+}
+async function expectValue(db, name, sql, params, check) {
+  try {
+    const r = await db.query(sql, params);
+    const v = r.rows[0];
+    if (check(v)) ok(name); else bad(name, 'unexpected result ' + JSON.stringify(v));
+  } catch (e) { bad(name, e.message); }
+}
+
+(async () => {
+  const db = new PGlite();
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
+  for (const f of files) {
+    try { await db.exec(fs.readFileSync(path.join(dir, f), 'utf8')); ok('load ' + f); }
+    catch (e) { bad('load ' + f, e.message); console.log(failures.join('\n')); process.exit(1); }
+  }
+
+  // ---- identity
+  const q = async (sql, p) => (await db.query(sql, p)).rows;
+  const sellerU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000001','Seller Owner') RETURNING id"))[0].id;
+  const shopperU = (await q("INSERT INTO identity.users (email, full_name) VALUES ('Shopper@Example.com','Shopper') RETURNING id"))[0].id;
+  const entU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000003','Procurement') RETURNING id"))[0].id;
+  const officerU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000004','Officer') RETURNING id"))[0].id;
+  await expectError(db, 'user needs a phone or email', "INSERT INTO identity.users (full_name) VALUES ('Nobody')", [], /check/i);
+  await expectError(db, 'email unique ignoring case', "INSERT INTO identity.users (email, full_name) VALUES ('shopper@example.com','Dup')", [], /duplicate key/i);
+  const sellerO = (await q("INSERT INTO identity.organisations (kind, is_seller, seller_tier, legal_name) VALUES ('business', true, 'starter', 'Kigali Wholesale Ltd') RETURNING id"))[0].id;
+  const supplier2 = (await q("INSERT INTO identity.organisations (kind, is_seller, seller_tier, legal_name) VALUES ('business', true, 'growth', 'Remera Supplies Ltd') RETURNING id"))[0].id;
+  const buyerO = (await q("INSERT INTO identity.organisations (kind, legal_name) VALUES ('business', 'Nyamirambo Mini Market') RETURNING id"))[0].id;
+  const entO = (await q("INSERT INTO identity.organisations (kind, legal_name) VALUES ('enterprise', 'Hotel Des Collines Group') RETURNING id"))[0].id;
+  await expectError(db, 'seller flag needs a tier', "INSERT INTO identity.organisations (kind, is_seller, legal_name) VALUES ('business', true, 'X')", [], /check/i);
+  await expectError(db, 'rejected case needs a reason',
+    "INSERT INTO identity.verification_cases (organisation_id, level, status, due_at, decided_at, decided_by) VALUES ($1,'full','rejected', now(), now(), $2)", [sellerO, officerU], /check/i);
+  await expectOk(db, 'pending case accepted',
+    "INSERT INTO identity.verification_cases (organisation_id, level, due_at) VALUES ($1,'full', now() + interval '1 day')", [sellerO]);
+  await expectOk(db, 'consent stored', "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'terms','2026-12',true)", [shopperU]);
+  await expectError(db, 'consent is append-only', "UPDATE identity.consents SET granted = false", [], /append-only/);
+  await q("INSERT INTO identity.trust_events (subject_type, subject_id, event_type, weight, occurred_at) VALUES ('organisation',$1,'verified',50, now())", [sellerO]);
+  await q("INSERT INTO identity.trust_events (subject_type, subject_id, event_type, weight, occurred_at) VALUES ('organisation',$1,'on_time_delivery',40, now() - interval '180 days')", [sellerO]);
+  await expectValue(db, 'trust score halves after one half-life (50 + 40/2 = 70)',
+    "SELECT identity.compute_trust_score('organisation', $1) AS s", [sellerO], v => v.s === 70);
+
+  // ---- catalog
+  const cat = (await q("INSERT INTO catalog.categories (slug, name) VALUES ('staples','Staples') RETURNING id"))[0].id;
+  const prod = (await q("INSERT INTO catalog.products (seller_org_id, category_id, title, description, channels) VALUES ($1,$2,'Rice 25kg','Long grain rice, 25 kg sack', ARRAY['b2c','b2b']) RETURNING id", [sellerO, cat]))[0].id;
+  await expectError(db, 'channel list rejects unknown channel', "INSERT INTO catalog.products (seller_org_id, category_id, title, channels) VALUES ($1,$2,'Bad', ARRAY['b2x'])", [sellerO, cat], /check/i);
+  const variant = (await q("INSERT INTO catalog.variants (product_id, sku) VALUES ($1,'RICE-25') RETURNING id", [prod]))[0].id;
+  await q("INSERT INTO catalog.stock_items (variant_id, on_hand) VALUES ($1, 10)", [variant]);
+  await expectValue(db, 'full-text search finds the product',
+    "SELECT count(*)::int AS n FROM catalog.products WHERE search @@ to_tsquery('simple','rice')", [], v => v.n === 1);
+  await q("INSERT INTO catalog.price_rules (variant_id, channel, min_qty, unit_price) VALUES ($1,'b2b',1,1000),($1,'b2b',10,900)", [variant]);
+  await q("INSERT INTO catalog.price_rules (variant_id, channel, buyer_org_id, min_qty, unit_price) VALUES ($1,'b2b',$2,1,850)", [variant, buyerO]);
+  const priceSql = `SELECT unit_price FROM catalog.price_rules
+    WHERE variant_id = $1 AND channel = 'b2b' AND min_qty <= $2
+      AND (buyer_org_id = $3 OR buyer_org_id IS NULL)
+      AND valid_from <= now() AND (valid_to IS NULL OR valid_to > now())
+    ORDER BY (buyer_org_id IS NOT NULL) DESC, min_qty DESC LIMIT 1`;
+  await expectValue(db, 'price lookup: buyer-specific price wins', priceSql, [variant, 12, buyerO], v => Number(v.unit_price) === 850);
+  await expectValue(db, 'price lookup: tier break for an ordinary buyer', priceSql, [variant, 12, shopperU], v => Number(v.unit_price) === 900);
+  await expectValue(db, 'price lookup: list price below the break', priceSql, [variant, 3, shopperU], v => Number(v.unit_price) === 1000);
+  const orderIdA = '11111111-1111-1111-1111-111111111111';
+  const orderIdB = '22222222-2222-2222-2222-222222222222';
+  const resA = (await q("SELECT catalog.reserve_stock($1,$2,4) AS id", [variant, orderIdA]))[0].id;
+  await expectError(db, 'reserve more than available fails', "SELECT catalog.reserve_stock($1,$2,7)", [variant, orderIdB], /insufficient stock/);
+  const resB = (await q("SELECT catalog.reserve_stock($1,$2,6) AS id", [variant, orderIdB]))[0].id;
+  await expectError(db, 'cannot reserve once everything is held', "SELECT catalog.reserve_stock($1,$2,1)", [variant, orderIdB], /insufficient stock/);
+  await q("SELECT catalog.commit_reservation($1)", [resA]);
+  await q("SELECT catalog.release_reservation($1)", [resB]);
+  await expectValue(db, 'stock after commit 4 and release 6: on_hand 6, reserved 0',
+    "SELECT on_hand, reserved FROM catalog.stock_items WHERE variant_id = $1", [variant], v => v.on_hand === 6 && v.reserved === 0);
+  await expectValue(db, 'sale recorded as a movement of -4',
+    "SELECT delta FROM catalog.stock_movements WHERE variant_id = $1", [variant], v => v.delta === -4);
+  await expectError(db, 'stock movements are append-only', "DELETE FROM catalog.stock_movements", [], /append-only/);
+
+  // ---- orders
+  const co = (await q("INSERT INTO orders.checkouts (buyer_user_id, channel, total_amount) VALUES ($1,'b2c',5000) RETURNING id", [shopperU]))[0].id;
+  const ord = (await q("INSERT INTO orders.orders (checkout_id, channel, buyer_user_id, seller_org_id, subtotal, delivery_fee, total) VALUES ($1,'b2c',$2,$3,4500,500,5000) RETURNING id, reference", [co, shopperU, sellerO]))[0];
+  await expectValue(db, 'order gets a readable reference', "SELECT reference FROM orders.orders WHERE id = $1", [ord.id], v => /^ORD-\d{8}$/.test(v.reference));
+  await expectError(db, 'order total must add up',
+    "INSERT INTO orders.orders (channel, buyer_user_id, seller_org_id, subtotal, delivery_fee, total) VALUES ('b2c',$1,$2,4500,500,9999)", [shopperU, sellerO], /check/i);
+  await expectOk(db, 'tax-exclusive order adds tax to total',
+    "INSERT INTO orders.orders (channel, buyer_user_id, seller_org_id, prices_include_tax, subtotal, tax_total, total) VALUES ('b2b',$1,$2,false,10000,1800,11800)", [shopperU, sellerO]);
+  await expectError(db, 'illegal move placed -> shipped', "UPDATE orders.orders SET status = 'shipped' WHERE id = $1", [ord.id], /illegal order transition/);
+  for (const s of ['paid', 'accepted', 'packed', 'shipped', 'delivered', 'completed']) {
+    await expectOk(db, 'order moves to ' + s, "UPDATE orders.orders SET status = $2 WHERE id = $1", [ord.id, s]);
+  }
+  await expectError(db, 'completed order cannot go back to paid', "UPDATE orders.orders SET status = 'paid' WHERE id = $1", [ord.id], /illegal order transition/);
+  await expectValue(db, 'six status moves are in the history', "SELECT count(*)::int AS n FROM orders.order_status_history WHERE order_id = $1", [ord.id], v => v.n === 6);
+  const credit = (await q("INSERT INTO orders.orders (channel, buyer_user_id, buyer_org_id, seller_org_id, payment_terms, subtotal, total) VALUES ('b2b',$1,$2,$3,'net_14',20000,20000) RETURNING id", [shopperU, buyerO, sellerO]))[0].id;
+  await expectOk(db, 'credit-term order may skip payment: placed -> accepted', "UPDATE orders.orders SET status = 'accepted' WHERE id = $1", [credit]);
+  const prepaid = (await q("INSERT INTO orders.orders (channel, buyer_user_id, seller_org_id, subtotal, total) VALUES ('b2c',$1,$2,100,100) RETURNING id", [shopperU, sellerO]))[0].id;
+  await expectError(db, 'prepaid order cannot skip payment', "UPDATE orders.orders SET status = 'accepted' WHERE id = $1", [prepaid], /illegal order transition/);
+  await q("INSERT INTO orders.order_lines (order_id, variant_id, title, sku, qty, unit_price, line_total) VALUES ($1,$2,'Rice 25kg','RICE-25',1,4500,4500)", [ord.id, variant]);
+  await expectError(db, 'order lines are append-only', "UPDATE orders.order_lines SET qty = 2", [], /append-only/);
+  await expectError(db, 'courier shipment needs a courier name', "INSERT INTO orders.shipments (order_id, mode) VALUES ($1,'courier')", [ord.id], /check/i);
+  await expectError(db, 'review rating limited to 1-5', "INSERT INTO orders.reviews (order_id, author_id, rating) VALUES ($1,$2,6)", [ord.id, shopperU], /check/i);
+
+  // ---- payments
+  await expectOk(db, 'payment request stored', "INSERT INTO payments.payments (checkout_id, idempotency_key, payer_msisdn_enc, amount) VALUES ($1,'k-1','\\x00',5000)", [co]);
+  await expectError(db, 'same idempotency key cannot create a second payment', "INSERT INTO payments.payments (checkout_id, idempotency_key, payer_msisdn_enc, amount) VALUES ($1,'k-1','\\x00',5000)", [co], /duplicate key/i);
+  await expectError(db, 'succeeded payment needs a confirmation time', "UPDATE payments.payments SET status = 'succeeded'", [], /check/i);
+  const sellerAcct = (await q("INSERT INTO payments.ledger_accounts (code, owner_type, owner_id, name) VALUES ('SELLER_PAYABLE:' || $2::text,'seller',$1,'Seller payable') RETURNING id", [sellerO, sellerO]))[0].id;
+  await expectOk(db, 'post_sale writes a balanced transaction', "SELECT payments.post_sale($1,$2,10000,800)", [ord.id, sellerAcct]);
+  const balances = await q("SELECT code, credit_balance::int AS b FROM payments.account_balances ORDER BY code");
+  const bal = Object.fromEntries(balances.map(r => [r.code.startsWith('SELLER') ? 'SELLER' : r.code, r.b]));
+  if (bal.MOMO_COLLECTIONS === -10000 && bal.SELLER === 9200 && bal.COMMISSION_REVENUE === 800) ok('balances: cash -10000, seller 9200, commission 800'); else bad('balances', JSON.stringify(bal));
+  await expectError(db, 'ledger is append-only', "DELETE FROM payments.ledger_entries", [], /append-only/);
+  const cash = (await q("SELECT id FROM payments.ledger_accounts WHERE code = 'MOMO_COLLECTIONS'"))[0].id;
+  await db.query('BEGIN');
+  await db.query("INSERT INTO payments.ledger_entries (txn_id, account_id, direction, amount) VALUES (gen_random_uuid(), $1, 'debit', 500)", [cash]);
+  try { await db.query('COMMIT'); bad('unbalanced transaction is refused at commit', 'commit succeeded'); }
+  catch (e) { if (/not balanced/.test(e.message)) ok('unbalanced transaction is refused at commit'); else bad('unbalanced transaction is refused at commit', e.message); }
+  try { await db.query('ROLLBACK'); } catch (e) { /* already rolled back */ }
+  await expectOk(db, 'invoice stored', "INSERT INTO payments.invoices (number, order_id, seller_org_id, buyer_user_id, subtotal, tax_total, total) VALUES ('INV-000001',$1,$2,$3,4500,686,5000)", [ord.id, sellerO, shopperU]);
+  await expectError(db, 'invoices are append-only', "UPDATE payments.invoices SET total = 1", [], /append-only/);
+
+  // ---- rfq
+  const lineRfq = (await q(`INSERT INTO rfq.rfqs (enterprise_org_id, created_by, title, mode, status, opens_at, scheduled_closes_at, closes_at)
+     VALUES ($1,$2,'Linen supply','open','open', now() - interval '1 hour', now() + interval '1 hour', now() + interval '1 hour') RETURNING id, reference`, [entO, entU]))[0];
+  const rid = lineRfq.id;
+  await expectValue(db, 'RFQ gets a readable reference', "SELECT reference FROM rfq.rfqs WHERE id = $1", [rid], v => /^RFQ-\d{6}$/.test(v.reference));
+  await expectError(db, 'an open RFQ needs its dates',
+    "INSERT INTO rfq.rfqs (enterprise_org_id, created_by, title, status) VALUES ($1,$2,'No dates','open')", [entO, entU], /check/i);
+  const bidSql = "INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key) VALUES ($1,$2,$3,$4,7, current_date + 30, $5)";
+  await expectOk(db, 'first bid accepted', bidSql, [rid, supplier2, entU, 1000000, 'b1']);
+  await expectError(db, 'a 0.5% improvement is below the 1% minimum decrement', bidSql, [rid, supplier2, entU, 995000, 'b2'], /below your previous bid/);
+  await expectOk(db, 'a 2% improvement is accepted', bidSql, [rid, supplier2, entU, 980000, 'b3']);
+  await expectOk(db, 'second supplier bids lower', bidSql, [rid, sellerO, entU, 970000, 'b4']);
+  await expectError(db, 'repeating an idempotency key is rejected', bidSql, [rid, sellerO, entU, 900000, 'b4'], /duplicate key/i);
+  const ranks = await q("SELECT supplier_org_id, position::int AS p FROM rfq.bid_ranking WHERE rfq_id = $1 ORDER BY position", [rid]);
+  if (ranks.length === 2 && ranks[0].supplier_org_id === sellerO && ranks[0].p === 1 && ranks[1].p === 2) ok('ranking: lowest total is rank 1'); else bad('ranking', JSON.stringify(ranks));
+  await q("UPDATE rfq.rfqs SET scheduled_closes_at = now() + interval '60 seconds', closes_at = now() + interval '60 seconds' WHERE id = $1", [rid]);
+  await expectOk(db, 'bid inside the final window accepted', bidSql, [rid, sellerO, entU, 950000, 'b5']);
+  await expectValue(db, 'anti-sniping extends the end time by about 2 minutes',
+    "SELECT extract(epoch FROM (closes_at - now()))::int AS s FROM rfq.rfqs WHERE id = $1", [rid], v => v.s > 150 && v.s <= 190);
+  // Cap bites: scheduled end was 1780 s ago, so the cap (scheduled + 1800 s) is 20 s from now.
+  await q("UPDATE rfq.rfqs SET scheduled_closes_at = now() - interval '1780 seconds', closes_at = now() + interval '10 seconds' WHERE id = $1", [rid]);
+  await expectOk(db, 'bid near the cap accepted', bidSql, [rid, sellerO, entU, 900000, 'b6']);
+  await expectValue(db, 'extension stops at the cap (about 20 s, not 130 s)',
+    "SELECT extract(epoch FROM (closes_at - now()))::int AS s FROM rfq.rfqs WHERE id = $1", [rid], v => v.s >= 10 && v.s <= 21);
+  // Cap already passed: the end time must not move earlier.
+  await q("UPDATE rfq.rfqs SET scheduled_closes_at = now() - interval '1900 seconds', closes_at = now() + interval '60 seconds' WHERE id = $1", [rid]);
+  await expectOk(db, 'bid after the cap accepted', bidSql, [rid, sellerO, entU, 850000, 'b6b']);
+  await expectValue(db, 'end time is never shortened by the cap',
+    "SELECT extract(epoch FROM (closes_at - now()))::int AS s FROM rfq.rfqs WHERE id = $1", [rid], v => v.s >= 50 && v.s <= 61);
+  await q("UPDATE rfq.rfqs SET closes_at = now() - interval '1 second' WHERE id = $1", [rid]);
+  await expectError(db, 'no bids after the end time', bidSql, [rid, supplier2, entU, 100000, 'b7'], /auction is not open/);
+  await expectError(db, 'bids cannot be deleted', "DELETE FROM rfq.bids", [], /cannot be deleted/);
+  await expectError(db, 'bid price cannot be edited', "UPDATE rfq.bids SET total_price = 1", [], /only the bid status may change/);
+  await expectOk(db, 'bid status can change', "UPDATE rfq.bids SET status = 'disqualified' WHERE idempotency_key = 'b6'", []);
+  const bidId = (await q("SELECT id FROM rfq.bids WHERE idempotency_key = 'b4'"))[0].id;
+  const award = (await q("INSERT INTO rfq.awards (rfq_id, supplier_org_id, bid_id, total, justification, awarded_by) VALUES ($1,$2,$3,970000,'Lowest compliant bid',$4) RETURNING id", [rid, sellerO, bidId, entU]))[0].id;
+  await expectOk(db, 'purchase order issued with a reference', "INSERT INTO rfq.purchase_orders (award_id, respond_by) VALUES ($1, now() + interval '2 days')", [award]);
+  await expectError(db, 'awards are append-only', "UPDATE rfq.awards SET total = 1", [], /append-only/);
+
+  // ---- platform
+  for (const a of ['order.paid', 'order.shipped', 'rfq.awarded']) {
+    await q("INSERT INTO platform.audit_log (actor_user_id, action, subject_type, details) VALUES ($1,$2,'order','{}')", [officerU, a]);
+  }
+  await expectValue(db, 'audit hash chain is intact', "SELECT platform.audit_first_break() AS b", [], v => v.b === null);
+  await expectValue(db, 'each audit row links to the previous hash',
+    "SELECT count(*)::int AS n FROM platform.audit_log a JOIN platform.audit_log p ON p.id = a.id - 1 WHERE a.prev_hash = p.row_hash", [], v => v.n === 2);
+  await expectError(db, 'audit log cannot be edited', "UPDATE platform.audit_log SET action = 'x'", [], /append-only/);
+  await expectError(db, 'audit log cannot be deleted', "DELETE FROM platform.audit_log", [], /append-only/);
+  await expectOk(db, 'outbox event written', "INSERT INTO platform.outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('order',$1,'order.paid','{}')", [ord.id]);
+  await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 7);
+
+  // ---- row-level security pattern from the conventions section
+  await db.exec(`
+    CREATE ROLE app_user NOLOGIN;
+    GRANT USAGE ON SCHEMA catalog TO app_user;
+    GRANT SELECT ON catalog.products TO app_user;
+    ALTER TABLE catalog.products ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY seller_isolation ON catalog.products
+      USING (seller_org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+  `);
+  await q("INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'Other seller item')", [supplier2, cat]);
+  await db.exec('SET ROLE app_user');
+  await db.query("SELECT set_config('app.org_id', $1, false)", [sellerO]);
+  await expectValue(db, 'RLS: a seller sees only its own products', "SELECT count(*)::int AS n FROM catalog.products", [], v => v.n === 1);
+  await db.query("SELECT set_config('app.org_id', '', false)");
+  await expectValue(db, 'RLS: no organisation set means no rows', "SELECT count(*)::int AS n FROM catalog.products", [], v => v.n === 0);
+  await db.exec('RESET ROLE');
+
+  console.log('\n' + passed + ' checks passed, ' + failures.length + ' failed');
+  if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
+})().catch(e => { console.error('crash', e); process.exit(2); });

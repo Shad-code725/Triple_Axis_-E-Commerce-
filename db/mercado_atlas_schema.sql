@@ -1,0 +1,961 @@
+-- Shared helper: tables that must never change after insert use this trigger function.
+CREATE SCHEMA platform;
+
+CREATE FUNCTION platform.forbid_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION '% is append-only', TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME;
+END $$;
+
+-- ---------------------------------------------------------------- identity
+CREATE SCHEMA identity;
+
+CREATE TABLE identity.users (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  phone_e164        text,
+  email             text,
+  full_name         text NOT NULL,
+  password_hash     text,
+  locale            text NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'rw', 'fr')),
+  status            text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'anonymised')),
+  phone_verified_at timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CHECK (phone_e164 IS NOT NULL OR email IS NOT NULL OR status = 'anonymised')
+);
+CREATE UNIQUE INDEX users_phone_key ON identity.users (phone_e164) WHERE phone_e164 IS NOT NULL;
+CREATE UNIQUE INDEX users_email_key ON identity.users (lower(email)) WHERE email IS NOT NULL;
+
+CREATE TABLE identity.organisations (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind                text NOT NULL CHECK (kind IN ('business', 'enterprise')),
+  is_seller           boolean NOT NULL DEFAULT false,
+  seller_tier         text CHECK (seller_tier IN ('starter', 'growth', 'pro')),
+  legal_name          text NOT NULL,
+  trade_name          text,
+  tin_enc             bytea,
+  tin_hash            bytea,
+  district            text,
+  sector              text,
+  address_note        text,
+  verification_status text NOT NULL DEFAULT 'unverified'
+    CHECK (verification_status IN ('unverified', 'pending', 'verified', 'rejected', 'suspended')),
+  verified_at         timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CHECK (is_seller = (seller_tier IS NOT NULL))
+);
+CREATE UNIQUE INDEX organisations_tin_key ON identity.organisations (tin_hash) WHERE tin_hash IS NOT NULL;
+
+CREATE TABLE identity.memberships (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organisation_id uuid NOT NULL REFERENCES identity.organisations,
+  user_id         uuid NOT NULL REFERENCES identity.users,
+  role            text NOT NULL CHECK (role IN (
+                    'owner', 'manager', 'stock_clerk', 'finance',
+                    'buyer', 'accountant',
+                    'requester', 'approver', 'procurement_officer', 'finance_viewer')),
+  spend_limit     bigint CHECK (spend_limit IS NULL OR spend_limit >= 0),
+  status          text NOT NULL DEFAULT 'active' CHECK (status IN ('invited', 'active', 'removed')),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organisation_id, user_id, role)
+);
+CREATE INDEX memberships_user ON identity.memberships (user_id) WHERE status = 'active';
+
+CREATE TABLE identity.staff_roles (
+  user_id    uuid NOT NULL REFERENCES identity.users,
+  role       text NOT NULL CHECK (role IN ('verification_officer', 'support_agent', 'admin')),
+  granted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, role)
+);
+
+CREATE TABLE identity.verification_cases (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organisation_id uuid NOT NULL REFERENCES identity.organisations,
+  level           text NOT NULL CHECK (level IN ('basic', 'full')),
+  status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'needs_info', 'approved', 'rejected')),
+  submitted_at    timestamptz NOT NULL DEFAULT now(),
+  due_at          timestamptz NOT NULL,
+  decided_at      timestamptz,
+  decided_by      uuid REFERENCES identity.users,
+  decision_reason text,
+  CHECK (status IN ('pending', 'needs_info') OR (decided_at IS NOT NULL AND decided_by IS NOT NULL)),
+  CHECK (status <> 'rejected' OR decision_reason IS NOT NULL)
+);
+CREATE INDEX verification_queue ON identity.verification_cases (due_at)
+  WHERE status IN ('pending', 'needs_info');
+
+CREATE TABLE identity.documents (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id       uuid NOT NULL REFERENCES identity.verification_cases,
+  doc_type      text NOT NULL CHECK (doc_type IN
+                  ('registration', 'tin', 'owner_id', 'premises_photo', 'authorisation_letter')),
+  storage_key   text NOT NULL,
+  sha256        text NOT NULL,
+  id_number_enc bytea,
+  expires_on    date,
+  uploaded_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE identity.consents (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        uuid NOT NULL REFERENCES identity.users,
+  purpose        text NOT NULL CHECK (purpose IN
+                   ('terms', 'privacy', 'marketing_sms', 'marketing_email', 'ai_assistant')),
+  policy_version text NOT NULL,
+  granted        boolean NOT NULL,
+  channel        text NOT NULL DEFAULT 'web',
+  recorded_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX consents_latest ON identity.consents (user_id, purpose, recorded_at DESC);
+CREATE TRIGGER consents_append_only BEFORE UPDATE OR DELETE ON identity.consents
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+CREATE TABLE identity.trust_events (
+  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  subject_type text NOT NULL CHECK (subject_type IN ('user', 'organisation')),
+  subject_id   uuid NOT NULL,
+  event_type   text NOT NULL CHECK (event_type IN (
+                 'verified', 'on_time_delivery', 'late_delivery', 'dispute_won', 'dispute_lost',
+                 'payment_on_time', 'payment_late', 'review_positive', 'review_negative',
+                 'supplier_rating', 'suspension')),
+  weight       numeric(6, 2) NOT NULL,
+  occurred_at  timestamptz NOT NULL DEFAULT now(),
+  ref_type     text,
+  ref_id       uuid
+);
+CREATE INDEX trust_events_subject ON identity.trust_events (subject_type, subject_id, occurred_at DESC);
+CREATE TRIGGER trust_events_append_only BEFORE UPDATE OR DELETE ON identity.trust_events
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+CREATE TABLE identity.trust_scores (
+  subject_type text NOT NULL CHECK (subject_type IN ('user', 'organisation')),
+  subject_id   uuid NOT NULL,
+  score        smallint NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 100),
+  tier         text NOT NULL DEFAULT 'new' CHECK (tier IN ('new', 'building', 'trusted', 'top')),
+  computed_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (subject_type, subject_id)
+);
+
+-- Trust score with time decay: each event's weight halves every p_half_life_days.
+CREATE FUNCTION identity.compute_trust_score(
+  p_type text, p_id uuid, p_half_life_days numeric DEFAULT 180
+) RETURNS smallint
+LANGUAGE sql STABLE AS $$
+  SELECT LEAST(100, GREATEST(0, round(COALESCE(sum(
+           weight * power(0.5, extract(epoch FROM (now() - occurred_at)) / 86400.0 / p_half_life_days)
+         ), 0))))::smallint
+  FROM identity.trust_events
+  WHERE subject_type = p_type AND subject_id = p_id
+$$;
+CREATE SCHEMA catalog;
+
+CREATE TABLE catalog.categories (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  parent_id           uuid REFERENCES catalog.categories,
+  slug                text NOT NULL UNIQUE,
+  name                text NOT NULL,
+  required_attributes jsonb NOT NULL DEFAULT '[]',
+  sort_order          int NOT NULL DEFAULT 0,
+  active              boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE catalog.products (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_org_id   uuid NOT NULL REFERENCES identity.organisations,
+  category_id     uuid NOT NULL REFERENCES catalog.categories,
+  title           text NOT NULL,
+  description     text NOT NULL DEFAULT '',
+  status          text NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'pending_review', 'active', 'paused', 'rejected')),
+  channels        text[] NOT NULL DEFAULT ARRAY['b2c']
+    CHECK (cardinality(channels) > 0 AND channels <@ ARRAY['b2c', 'b2b', 'b2e']),
+  attributes      jsonb NOT NULL DEFAULT '{}',
+  moderation_note text,
+  search          tsvector GENERATED ALWAYS AS (to_tsvector('simple', title || ' ' || description)) STORED,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX products_search   ON catalog.products USING gin (search);
+CREATE INDEX products_seller   ON catalog.products (seller_org_id, status);
+CREATE INDEX products_category ON catalog.products (category_id) WHERE status = 'active';
+
+CREATE TABLE catalog.variants (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id    uuid NOT NULL REFERENCES catalog.products,
+  sku           text NOT NULL,
+  option_values jsonb NOT NULL DEFAULT '{}',
+  unit          text NOT NULL DEFAULT 'piece',
+  pack_size     int NOT NULL DEFAULT 1 CHECK (pack_size > 0),
+  min_order_qty int NOT NULL DEFAULT 1 CHECK (min_order_qty >= 1),
+  active        boolean NOT NULL DEFAULT true,
+  UNIQUE (product_id, sku)
+);
+
+-- One row per price break. buyer_org_id NULL means the list price for everyone in that channel.
+CREATE TABLE catalog.price_rules (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  variant_id   uuid NOT NULL REFERENCES catalog.variants,
+  channel      text NOT NULL CHECK (channel IN ('b2c', 'b2b', 'b2e')),
+  buyer_org_id uuid REFERENCES identity.organisations,
+  min_qty      int NOT NULL DEFAULT 1 CHECK (min_qty >= 1),
+  unit_price   bigint NOT NULL CHECK (unit_price >= 0),
+  currency     char(3) NOT NULL DEFAULT 'RWF',
+  valid_from   timestamptz NOT NULL DEFAULT now(),
+  valid_to     timestamptz,
+  CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+CREATE UNIQUE INDEX price_rules_break ON catalog.price_rules (
+  variant_id, channel, COALESCE(buyer_org_id, '00000000-0000-0000-0000-000000000000'::uuid), min_qty, valid_from
+);
+
+CREATE TABLE catalog.stock_items (
+  variant_id    uuid PRIMARY KEY REFERENCES catalog.variants,
+  on_hand       int NOT NULL DEFAULT 0 CHECK (on_hand >= 0),
+  reserved      int NOT NULL DEFAULT 0 CHECK (reserved >= 0),
+  reorder_point int NOT NULL DEFAULT 0 CHECK (reorder_point >= 0),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  CHECK (reserved <= on_hand)
+);
+
+-- Every change to on_hand is recorded; reservations are tracked separately below.
+CREATE TABLE catalog.stock_movements (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  variant_id uuid NOT NULL REFERENCES catalog.variants,
+  delta      int NOT NULL CHECK (delta <> 0),
+  reason     text NOT NULL CHECK (reason IN ('receive', 'sale', 'adjust', 'return', 'damage')),
+  note       text,
+  ref_type   text,
+  ref_id     uuid,
+  created_by uuid REFERENCES identity.users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX stock_movements_variant ON catalog.stock_movements (variant_id, created_at DESC);
+CREATE TRIGGER stock_movements_append_only BEFORE UPDATE OR DELETE ON catalog.stock_movements
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+CREATE TABLE catalog.stock_reservations (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  variant_id uuid NOT NULL REFERENCES catalog.variants,
+  order_id   uuid NOT NULL,
+  qty        int NOT NULL CHECK (qty > 0),
+  status     text NOT NULL DEFAULT 'held' CHECK (status IN ('held', 'committed', 'released')),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX stock_reservations_expiry ON catalog.stock_reservations (expires_at) WHERE status = 'held';
+
+-- Reserve stock atomically; fails if available stock (on_hand - reserved) is too low.
+CREATE FUNCTION catalog.reserve_stock(
+  p_variant uuid, p_order uuid, p_qty int, p_ttl interval DEFAULT interval '10 minutes'
+) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_id uuid;
+BEGIN
+  UPDATE catalog.stock_items
+     SET reserved = reserved + p_qty, updated_at = now()
+   WHERE variant_id = p_variant AND on_hand - reserved >= p_qty;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'insufficient stock for variant %', p_variant;
+  END IF;
+  INSERT INTO catalog.stock_reservations (variant_id, order_id, qty, expires_at)
+  VALUES (p_variant, p_order, p_qty, now() + p_ttl)
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END $$;
+
+-- Release a held reservation (payment timeout or cancellation).
+CREATE FUNCTION catalog.release_reservation(p_reservation uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE r catalog.stock_reservations;
+BEGIN
+  UPDATE catalog.stock_reservations SET status = 'released'
+   WHERE id = p_reservation AND status = 'held'
+  RETURNING * INTO r;
+  IF NOT FOUND THEN RETURN; END IF;
+  UPDATE catalog.stock_items SET reserved = reserved - r.qty, updated_at = now()
+   WHERE variant_id = r.variant_id;
+END $$;
+
+-- Turn a held reservation into a sale once the order is paid.
+CREATE FUNCTION catalog.commit_reservation(p_reservation uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE r catalog.stock_reservations;
+BEGIN
+  UPDATE catalog.stock_reservations SET status = 'committed'
+   WHERE id = p_reservation AND status = 'held'
+  RETURNING * INTO r;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'reservation % is not held', p_reservation;
+  END IF;
+  UPDATE catalog.stock_items
+     SET on_hand = on_hand - r.qty, reserved = reserved - r.qty, updated_at = now()
+   WHERE variant_id = r.variant_id;
+  INSERT INTO catalog.stock_movements (variant_id, delta, reason, ref_type, ref_id)
+  VALUES (r.variant_id, -r.qty, 'sale', 'order', r.order_id);
+END $$;
+CREATE SCHEMA orders;
+
+CREATE TABLE orders.addresses (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        uuid NOT NULL REFERENCES identity.users,
+  label          text NOT NULL DEFAULT 'Home',
+  recipient_name text NOT NULL,
+  phone_e164     text NOT NULL,
+  district       text NOT NULL,
+  sector         text NOT NULL,
+  cell           text,
+  landmark       text,
+  latitude       numeric(9, 6) CHECK (latitude BETWEEN -90 AND 90),
+  longitude      numeric(9, 6) CHECK (longitude BETWEEN -180 AND 180),
+  is_default     boolean NOT NULL DEFAULT false
+);
+CREATE INDEX addresses_user ON orders.addresses (user_id);
+
+CREATE TABLE orders.carts (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES identity.users,
+  org_id     uuid REFERENCES identity.organisations,
+  channel    text NOT NULL CHECK (channel IN ('b2c', 'b2b', 'b2e')),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '30 days'
+);
+
+CREATE TABLE orders.cart_lines (
+  cart_id    uuid NOT NULL REFERENCES orders.carts,
+  variant_id uuid NOT NULL,
+  qty        int NOT NULL CHECK (qty > 0),
+  PRIMARY KEY (cart_id, variant_id)
+);
+
+-- One checkout can cover several seller orders and is paid with a single MoMo request.
+CREATE TABLE orders.checkouts (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_user_id uuid NOT NULL REFERENCES identity.users,
+  buyer_org_id  uuid REFERENCES identity.organisations,
+  channel       text NOT NULL CHECK (channel IN ('b2c', 'b2b', 'b2e')),
+  address_id    uuid REFERENCES orders.addresses,
+  total_amount  bigint NOT NULL CHECK (total_amount >= 0),
+  currency      char(3) NOT NULL DEFAULT 'RWF',
+  status        text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'expired', 'cancelled')),
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE SEQUENCE orders.order_ref_seq;
+
+CREATE TABLE orders.orders (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference         text NOT NULL UNIQUE
+                      DEFAULT 'ORD-' || lpad(nextval('orders.order_ref_seq')::text, 8, '0'),
+  checkout_id       uuid REFERENCES orders.checkouts,
+  channel           text NOT NULL CHECK (channel IN ('b2c', 'b2b', 'b2e')),
+  buyer_user_id     uuid NOT NULL REFERENCES identity.users,
+  buyer_org_id      uuid REFERENCES identity.organisations,
+  seller_org_id     uuid NOT NULL REFERENCES identity.organisations,
+  purchase_order_id uuid,
+  status            text NOT NULL DEFAULT 'placed' CHECK (status IN (
+                      'placed', 'paid', 'accepted', 'packed', 'shipped', 'delivered',
+                      'completed', 'cancelled', 'refunded', 'disputed')),
+  payment_terms     text NOT NULL DEFAULT 'prepaid'
+                      CHECK (payment_terms IN ('prepaid', 'deposit', 'net_7', 'net_14', 'net_30')),
+  due_date          date,
+  currency          char(3) NOT NULL DEFAULT 'RWF',
+  prices_include_tax boolean NOT NULL DEFAULT true,
+  subtotal          bigint NOT NULL CHECK (subtotal >= 0),
+  delivery_fee      bigint NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
+  tax_total         bigint NOT NULL DEFAULT 0 CHECK (tax_total >= 0),
+  total             bigint NOT NULL CHECK (total >= 0),
+  accept_by         timestamptz,
+  placed_at         timestamptz NOT NULL DEFAULT now(),
+  paid_at           timestamptz,
+  completed_at      timestamptz,
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CHECK (total = subtotal + delivery_fee + CASE WHEN prices_include_tax THEN 0 ELSE tax_total END)
+);
+CREATE INDEX orders_seller_queue ON orders.orders (seller_org_id, status, placed_at DESC);
+CREATE INDEX orders_buyer        ON orders.orders (buyer_user_id, placed_at DESC);
+
+CREATE TABLE orders.order_lines (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id    uuid NOT NULL REFERENCES orders.orders,
+  variant_id  uuid NOT NULL,
+  title       text NOT NULL,
+  sku         text NOT NULL,
+  qty         int NOT NULL CHECK (qty > 0),
+  unit_price  bigint NOT NULL CHECK (unit_price >= 0),
+  tax_rate_bp int NOT NULL DEFAULT 0 CHECK (tax_rate_bp BETWEEN 0 AND 10000),
+  line_total  bigint NOT NULL CHECK (line_total >= 0)
+);
+CREATE INDEX order_lines_order ON orders.order_lines (order_id);
+CREATE TRIGGER order_lines_append_only BEFORE UPDATE OR DELETE ON orders.order_lines
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+CREATE TABLE orders.order_status_history (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id      uuid NOT NULL REFERENCES orders.orders,
+  from_status   text NOT NULL,
+  to_status     text NOT NULL,
+  actor_user_id uuid,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX order_history_order ON orders.order_status_history (order_id, id);
+CREATE TRIGGER order_history_append_only BEFORE UPDATE OR DELETE ON orders.order_status_history
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+-- Legal order status moves. Credit-term orders may also go from placed straight to accepted.
+CREATE TABLE orders.order_transitions (
+  from_status text NOT NULL,
+  to_status   text NOT NULL,
+  PRIMARY KEY (from_status, to_status)
+);
+INSERT INTO orders.order_transitions VALUES
+  ('placed', 'paid'), ('placed', 'cancelled'),
+  ('paid', 'accepted'), ('paid', 'cancelled'),
+  ('accepted', 'packed'), ('accepted', 'cancelled'),
+  ('packed', 'shipped'),
+  ('shipped', 'delivered'),
+  ('delivered', 'completed'), ('delivered', 'disputed'),
+  ('completed', 'disputed'),
+  ('disputed', 'completed'), ('disputed', 'refunded'),
+  ('cancelled', 'refunded');
+
+CREATE FUNCTION orders.guard_order_status() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status = OLD.status THEN
+    RETURN NEW;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM orders.order_transitions
+                  WHERE from_status = OLD.status AND to_status = NEW.status)
+     AND NOT (OLD.status = 'placed' AND NEW.status = 'accepted' AND NEW.payment_terms <> 'prepaid') THEN
+    RAISE EXCEPTION 'illegal order transition % -> %', OLD.status, NEW.status;
+  END IF;
+  INSERT INTO orders.order_status_history (order_id, from_status, to_status, actor_user_id)
+  VALUES (NEW.id, OLD.status, NEW.status, NULLIF(current_setting('app.user_id', true), '')::uuid);
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+CREATE TRIGGER orders_status_guard BEFORE UPDATE OF status ON orders.orders
+  FOR EACH ROW EXECUTE FUNCTION orders.guard_order_status();
+
+CREATE TABLE orders.shipments (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id           uuid NOT NULL REFERENCES orders.orders,
+  mode               text NOT NULL CHECK (mode IN ('seller', 'courier')),
+  courier_name       text,
+  tracking_ref       text,
+  status             text NOT NULL DEFAULT 'pending'
+                       CHECK (status IN ('pending', 'in_transit', 'delivered', 'failed')),
+  delivery_code_hash bytea,
+  delivered_at       timestamptz,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  CHECK (mode = 'seller' OR courier_name IS NOT NULL)
+);
+
+CREATE TABLE orders.disputes (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id        uuid NOT NULL REFERENCES orders.orders,
+  opened_by       uuid NOT NULL REFERENCES identity.users,
+  reason          text NOT NULL,
+  status          text NOT NULL DEFAULT 'open' CHECK (status IN
+                    ('open', 'under_review', 'resolved_for_buyer', 'resolved_for_seller', 'closed')),
+  evidence_keys   text[] NOT NULL DEFAULT '{}',
+  resolution_note text,
+  decided_by      uuid REFERENCES identity.users,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  resolved_at     timestamptz
+);
+
+CREATE TABLE orders.reviews (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id   uuid NOT NULL UNIQUE REFERENCES orders.orders,
+  author_id  uuid NOT NULL REFERENCES identity.users,
+  rating     smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  body       text,
+  status     text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'published', 'removed')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE SCHEMA payments;
+
+CREATE TABLE payments.payments (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  checkout_id       uuid NOT NULL,
+  provider          text NOT NULL DEFAULT 'mtn_momo',
+  provider_reference uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  idempotency_key   text NOT NULL UNIQUE,
+  payer_msisdn_enc  bytea NOT NULL,
+  amount            bigint NOT NULL CHECK (amount > 0),
+  currency          char(3) NOT NULL DEFAULT 'RWF',
+  status            text NOT NULL DEFAULT 'initiated'
+                      CHECK (status IN ('initiated', 'pending', 'succeeded', 'failed', 'expired')),
+  failure_reason    text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  confirmed_at      timestamptz,
+  CHECK (status <> 'succeeded' OR confirmed_at IS NOT NULL)
+);
+CREATE INDEX payments_checkout ON payments.payments (checkout_id);
+CREATE INDEX payments_open     ON payments.payments (created_at) WHERE status IN ('initiated', 'pending');
+
+CREATE TABLE payments.refunds (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_id         uuid NOT NULL REFERENCES payments.payments,
+  order_id           uuid NOT NULL,
+  amount             bigint NOT NULL CHECK (amount > 0),
+  status             text NOT NULL DEFAULT 'requested'
+                       CHECK (status IN ('requested', 'processing', 'refunded', 'failed')),
+  reason             text NOT NULL,
+  provider_reference uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  created_at         timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE payments.payouts (
+  id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_org_id          uuid NOT NULL REFERENCES identity.organisations,
+  amount                 bigint NOT NULL CHECK (amount > 0),
+  currency               char(3) NOT NULL DEFAULT 'RWF',
+  status                 text NOT NULL DEFAULT 'scheduled'
+                           CHECK (status IN ('scheduled', 'processing', 'paid', 'failed')),
+  destination_msisdn_enc bytea NOT NULL,
+  provider_reference     uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  paid_at                timestamptz
+);
+
+-- Commission rules: the most specific active rule wins (category over channel default).
+CREATE TABLE payments.fee_rules (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  channel     text NOT NULL CHECK (channel IN ('b2c', 'b2b', 'b2e')),
+  category_id uuid,
+  rate_bp     int NOT NULL CHECK (rate_bp BETWEEN 0 AND 10000),
+  flat_amount bigint NOT NULL DEFAULT 0 CHECK (flat_amount >= 0),
+  valid_from  timestamptz NOT NULL DEFAULT now(),
+  valid_to    timestamptz,
+  CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+
+CREATE TABLE payments.ledger_accounts (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code       text NOT NULL UNIQUE,
+  owner_type text NOT NULL CHECK (owner_type IN ('platform', 'seller')),
+  owner_id   uuid,
+  name       text NOT NULL,
+  currency   char(3) NOT NULL DEFAULT 'RWF'
+);
+INSERT INTO payments.ledger_accounts (code, owner_type, name) VALUES
+  ('MOMO_COLLECTIONS', 'platform', 'MoMo collections (cash held with the provider)'),
+  ('COMMISSION_REVENUE', 'platform', 'Commission revenue');
+
+CREATE TABLE payments.ledger_entries (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  txn_id     uuid NOT NULL,
+  account_id uuid NOT NULL REFERENCES payments.ledger_accounts,
+  direction  text NOT NULL CHECK (direction IN ('debit', 'credit')),
+  amount     bigint NOT NULL CHECK (amount > 0),
+  currency   char(3) NOT NULL DEFAULT 'RWF',
+  ref_type   text,
+  ref_id     uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ledger_entries_account ON payments.ledger_entries (account_id, id);
+CREATE INDEX ledger_entries_txn     ON payments.ledger_entries (txn_id);
+CREATE TRIGGER ledger_append_only BEFORE UPDATE OR DELETE ON payments.ledger_entries
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+-- Every transaction must balance, checked when the database transaction commits.
+CREATE FUNCTION payments.assert_balanced() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT COALESCE(SUM(CASE direction WHEN 'debit' THEN amount ELSE -amount END), 0)
+        FROM payments.ledger_entries WHERE txn_id = NEW.txn_id) <> 0 THEN
+    RAISE EXCEPTION 'ledger transaction % is not balanced', NEW.txn_id;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER ledger_balanced AFTER INSERT ON payments.ledger_entries
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION payments.assert_balanced();
+
+CREATE VIEW payments.account_balances AS
+SELECT a.id AS account_id, a.code,
+       COALESCE(SUM(CASE e.direction WHEN 'credit' THEN e.amount ELSE -e.amount END), 0) AS credit_balance
+  FROM payments.ledger_accounts a
+  LEFT JOIN payments.ledger_entries e ON e.account_id = a.id
+ GROUP BY a.id, a.code;
+
+-- Post a paid sale: cash in, seller payable and commission revenue.
+CREATE FUNCTION payments.post_sale(
+  p_order uuid, p_seller_account uuid, p_gross bigint, p_commission bigint
+) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_txn  uuid := gen_random_uuid();
+  v_cash uuid;
+  v_rev  uuid;
+BEGIN
+  SELECT id INTO v_cash FROM payments.ledger_accounts WHERE code = 'MOMO_COLLECTIONS';
+  SELECT id INTO v_rev  FROM payments.ledger_accounts WHERE code = 'COMMISSION_REVENUE';
+  INSERT INTO payments.ledger_entries (txn_id, account_id, direction, amount, ref_type, ref_id)
+  VALUES (v_txn, v_cash, 'debit', p_gross, 'order', p_order),
+         (v_txn, p_seller_account, 'credit', p_gross - p_commission, 'order', p_order);
+  IF p_commission > 0 THEN
+    INSERT INTO payments.ledger_entries (txn_id, account_id, direction, amount, ref_type, ref_id)
+    VALUES (v_txn, v_rev, 'credit', p_commission, 'order', p_order);
+  END IF;
+  RETURN v_txn;
+END $$;
+
+CREATE TABLE payments.invoices (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  number         text NOT NULL UNIQUE,
+  order_id       uuid NOT NULL UNIQUE,
+  seller_org_id  uuid NOT NULL REFERENCES identity.organisations,
+  buyer_user_id  uuid NOT NULL REFERENCES identity.users,
+  buyer_org_id   uuid REFERENCES identity.organisations,
+  seller_tin     text,
+  buyer_tin      text,
+  subtotal       bigint NOT NULL CHECK (subtotal >= 0),
+  tax_total      bigint NOT NULL CHECK (tax_total >= 0),
+  total          bigint NOT NULL CHECK (total >= 0),
+  currency       char(3) NOT NULL DEFAULT 'RWF',
+  ebm_receipt_ref text,
+  pdf_key        text,
+  issued_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TRIGGER invoices_append_only BEFORE UPDATE OR DELETE ON payments.invoices
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+-- Daily comparison of provider statements with the ledger (NFR-REL-04).
+CREATE TABLE payments.reconciliation_items (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  statement_date     date NOT NULL,
+  provider_reference uuid,
+  provider_amount    bigint,
+  status             text NOT NULL CHECK (status IN ('matched', 'unmatched', 'resolved')),
+  ticket_ref         text,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  CHECK (status = 'matched' OR provider_reference IS NOT NULL)
+);
+CREATE INDEX reconciliation_open ON payments.reconciliation_items (statement_date) WHERE status = 'unmatched';
+CREATE SCHEMA rfq;
+
+CREATE TABLE rfq.requisitions (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  enterprise_org_id  uuid NOT NULL REFERENCES identity.organisations,
+  requester_user_id  uuid NOT NULL REFERENCES identity.users,
+  department         text,
+  cost_centre        text,
+  status             text NOT NULL DEFAULT 'draft'
+                       CHECK (status IN ('draft', 'pending_approval', 'approved', 'rejected', 'ordered')),
+  total_estimate     bigint NOT NULL DEFAULT 0 CHECK (total_estimate >= 0),
+  currency           char(3) NOT NULL DEFAULT 'RWF',
+  created_at         timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row per approval step for a requisition, an RFQ or an award.
+CREATE TABLE rfq.approvals (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subject_type     text NOT NULL CHECK (subject_type IN ('requisition', 'rfq', 'award')),
+  subject_id       uuid NOT NULL,
+  step             int NOT NULL CHECK (step >= 1),
+  approver_user_id uuid NOT NULL REFERENCES identity.users,
+  status           text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  comment          text,
+  decided_at       timestamptz,
+  UNIQUE (subject_type, subject_id, step, approver_user_id)
+);
+
+CREATE SEQUENCE rfq.rfq_ref_seq;
+
+CREATE TABLE rfq.rfqs (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference             text NOT NULL UNIQUE
+                          DEFAULT 'RFQ-' || lpad(nextval('rfq.rfq_ref_seq')::text, 6, '0'),
+  enterprise_org_id     uuid NOT NULL REFERENCES identity.organisations,
+  created_by            uuid NOT NULL REFERENCES identity.users,
+  requisition_id        uuid REFERENCES rfq.requisitions,
+  title                 text NOT NULL,
+  description           text NOT NULL DEFAULT '',
+  category_id           uuid,
+  mode                  text NOT NULL DEFAULT 'sealed' CHECK (mode IN ('sealed', 'open')),
+  status                text NOT NULL DEFAULT 'draft' CHECK (status IN (
+                          'draft', 'pending_approval', 'open', 'closed', 'evaluation',
+                          'awarded', 'po_issued', 'delivery', 'completed', 'cancelled')),
+  budget_ceiling        bigint CHECK (budget_ceiling IS NULL OR budget_ceiling > 0),
+  currency              char(3) NOT NULL DEFAULT 'RWF',
+  delivery_district     text,
+  deliver_by            date,
+  min_trust             smallint NOT NULL DEFAULT 0 CHECK (min_trust BETWEEN 0 AND 100),
+  approved_suppliers_only boolean NOT NULL DEFAULT false,
+  opens_at              timestamptz,
+  scheduled_closes_at   timestamptz,
+  closes_at             timestamptz,
+  min_decrement_bp      int NOT NULL DEFAULT 100 CHECK (min_decrement_bp BETWEEN 0 AND 10000),
+  extend_window_sec     int NOT NULL DEFAULT 120 CHECK (extend_window_sec >= 0),
+  extend_by_sec         int NOT NULL DEFAULT 120 CHECK (extend_by_sec >= 0),
+  max_extension_sec     int NOT NULL DEFAULT 1800 CHECK (max_extension_sec >= 0),
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  CHECK (status NOT IN ('open', 'closed', 'evaluation', 'awarded', 'po_issued', 'delivery', 'completed')
+         OR (opens_at IS NOT NULL AND closes_at IS NOT NULL AND scheduled_closes_at IS NOT NULL)),
+  CHECK (closes_at IS NULL OR opens_at IS NULL OR closes_at > opens_at)
+);
+CREATE INDEX rfqs_open_closing ON rfq.rfqs (closes_at) WHERE status = 'open';
+CREATE INDEX rfqs_enterprise   ON rfq.rfqs (enterprise_org_id, status);
+
+CREATE TABLE rfq.rfq_lines (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id      uuid NOT NULL REFERENCES rfq.rfqs,
+  line_no     int NOT NULL CHECK (line_no >= 1),
+  description text NOT NULL,
+  category_id uuid,
+  qty         int NOT NULL CHECK (qty > 0),
+  unit        text NOT NULL DEFAULT 'piece',
+  spec        jsonb NOT NULL DEFAULT '{}',
+  UNIQUE (rfq_id, line_no)
+);
+
+CREATE TABLE rfq.rfq_invites (
+  rfq_id          uuid NOT NULL REFERENCES rfq.rfqs,
+  supplier_org_id uuid NOT NULL REFERENCES identity.organisations,
+  PRIMARY KEY (rfq_id, supplier_org_id)
+);
+
+CREATE TABLE rfq.bids (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id          uuid NOT NULL REFERENCES rfq.rfqs,
+  supplier_org_id uuid NOT NULL REFERENCES identity.organisations,
+  submitted_by    uuid NOT NULL REFERENCES identity.users,
+  total_price     bigint NOT NULL CHECK (total_price > 0),
+  lead_time_days  int NOT NULL CHECK (lead_time_days >= 0),
+  valid_until     date NOT NULL,
+  notes           text,
+  status          text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'withdrawn', 'disqualified')),
+  idempotency_key text NOT NULL,
+  device_hash     bytea,
+  submitted_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (rfq_id, idempotency_key)
+);
+CREATE INDEX bids_rank ON rfq.bids (rfq_id, total_price, submitted_at) WHERE status = 'active';
+CREATE INDEX bids_supplier ON rfq.bids (rfq_id, supplier_org_id, submitted_at DESC);
+
+CREATE TABLE rfq.bid_lines (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  bid_id         uuid NOT NULL REFERENCES rfq.bids,
+  rfq_line_id    uuid NOT NULL REFERENCES rfq.rfq_lines,
+  unit_price     bigint NOT NULL CHECK (unit_price > 0),
+  qty_offered    int NOT NULL CHECK (qty_offered > 0),
+  UNIQUE (bid_id, rfq_line_id)
+);
+
+-- A bid is accepted only while the auction is open and must beat the supplier's own previous bid
+-- by at least the RFQ's minimum decrement.
+CREATE FUNCTION rfq.guard_bid() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  r    rfq.rfqs;
+  prev bigint;
+BEGIN
+  SELECT * INTO r FROM rfq.rfqs WHERE id = NEW.rfq_id FOR SHARE;
+  IF NOT FOUND OR r.status <> 'open' OR now() < r.opens_at OR now() >= r.closes_at THEN
+    RAISE EXCEPTION 'auction is not open';
+  END IF;
+  SELECT min(total_price) INTO prev FROM rfq.bids
+   WHERE rfq_id = NEW.rfq_id AND supplier_org_id = NEW.supplier_org_id AND status = 'active';
+  IF prev IS NOT NULL AND NEW.total_price > prev - (prev * r.min_decrement_bp / 10000) THEN
+    RAISE EXCEPTION 'bid must be at least % bp below your previous bid', r.min_decrement_bp;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER bids_guard BEFORE INSERT ON rfq.bids
+  FOR EACH ROW EXECUTE FUNCTION rfq.guard_bid();
+
+-- Anti-sniping: a bid inside the final window pushes the end time out, up to the maximum extension.
+-- The end time never moves earlier, even if it already sits past the cap.
+CREATE FUNCTION rfq.extend_if_sniped() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE rfq.rfqs
+     SET closes_at = GREATEST(closes_at,
+                              LEAST(closes_at + make_interval(secs => extend_by_sec),
+                                    scheduled_closes_at + make_interval(secs => max_extension_sec)))
+   WHERE id = NEW.rfq_id
+     AND status = 'open'
+     AND closes_at - now() <= make_interval(secs => extend_window_sec);
+  RETURN NULL;
+END $$;
+CREATE TRIGGER bids_extend AFTER INSERT ON rfq.bids
+  FOR EACH ROW EXECUTE FUNCTION rfq.extend_if_sniped();
+
+-- Bids are never deleted and only their status may change.
+CREATE FUNCTION rfq.bids_limited_update() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'bids cannot be deleted';
+  END IF;
+  IF (NEW.id, NEW.rfq_id, NEW.supplier_org_id, NEW.total_price, NEW.submitted_at)
+     IS DISTINCT FROM (OLD.id, OLD.rfq_id, OLD.supplier_org_id, OLD.total_price, OLD.submitted_at) THEN
+    RAISE EXCEPTION 'only the bid status may change';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER bids_immutable BEFORE UPDATE OR DELETE ON rfq.bids
+  FOR EACH ROW EXECUTE FUNCTION rfq.bids_limited_update();
+
+-- Current rank of each supplier: lowest active total wins, earlier bid breaks a tie.
+CREATE VIEW rfq.bid_ranking AS
+SELECT rfq_id, supplier_org_id,
+       min(total_price) AS best_price,
+       rank() OVER (PARTITION BY rfq_id ORDER BY min(total_price), min(submitted_at)) AS position
+  FROM rfq.bids
+ WHERE status = 'active'
+ GROUP BY rfq_id, supplier_org_id;
+
+CREATE TABLE rfq.awards (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id          uuid NOT NULL REFERENCES rfq.rfqs,
+  supplier_org_id uuid NOT NULL REFERENCES identity.organisations,
+  bid_id          uuid NOT NULL REFERENCES rfq.bids,
+  total           bigint NOT NULL CHECK (total > 0),
+  justification   text NOT NULL,
+  awarded_by      uuid NOT NULL REFERENCES identity.users,
+  awarded_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TRIGGER awards_append_only BEFORE UPDATE OR DELETE ON rfq.awards
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+CREATE TABLE rfq.award_lines (
+  award_id    uuid NOT NULL REFERENCES rfq.awards,
+  rfq_line_id uuid NOT NULL REFERENCES rfq.rfq_lines,
+  qty         int NOT NULL CHECK (qty > 0),
+  unit_price  bigint NOT NULL CHECK (unit_price > 0),
+  PRIMARY KEY (award_id, rfq_line_id)
+);
+
+CREATE SEQUENCE rfq.po_ref_seq;
+
+CREATE TABLE rfq.purchase_orders (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference    text NOT NULL UNIQUE DEFAULT 'PO-' || lpad(nextval('rfq.po_ref_seq')::text, 6, '0'),
+  award_id     uuid NOT NULL UNIQUE REFERENCES rfq.awards,
+  status       text NOT NULL DEFAULT 'issued'
+                 CHECK (status IN ('issued', 'accepted', 'declined', 'fulfilled', 'cancelled')),
+  document_key text,
+  issued_at    timestamptz NOT NULL DEFAULT now(),
+  respond_by   timestamptz NOT NULL,
+  responded_at timestamptz
+);
+-- Append-only audit log with a hash chain: each row's hash covers the previous row's hash.
+CREATE TABLE platform.audit_log (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  occurred_at   timestamptz NOT NULL DEFAULT now(),
+  actor_user_id uuid,
+  actor_org_id  uuid,
+  action        text NOT NULL,
+  subject_type  text NOT NULL,
+  subject_id    uuid,
+  details       jsonb NOT NULL DEFAULT '{}',
+  prev_hash     bytea,
+  row_hash      bytea NOT NULL
+);
+CREATE INDEX audit_subject ON platform.audit_log (subject_type, subject_id, id DESC);
+CREATE INDEX audit_actor   ON platform.audit_log (actor_user_id, id DESC);
+
+CREATE FUNCTION platform.audit_chain() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE v_prev bytea;
+BEGIN
+  PERFORM pg_advisory_xact_lock(727001);
+  SELECT row_hash INTO v_prev FROM platform.audit_log ORDER BY id DESC LIMIT 1;
+  NEW.prev_hash := v_prev;
+  NEW.row_hash := sha256(convert_to(
+    COALESCE(encode(v_prev, 'hex'), '') || NEW.occurred_at::text ||
+    COALESCE(NEW.actor_user_id::text, '') || NEW.action || NEW.subject_type ||
+    COALESCE(NEW.subject_id::text, '') || NEW.details::text, 'UTF8'));
+  RETURN NEW;
+END $$;
+CREATE TRIGGER audit_chain_before BEFORE INSERT ON platform.audit_log
+  FOR EACH ROW EXECUTE FUNCTION platform.audit_chain();
+CREATE TRIGGER audit_append_only BEFORE UPDATE OR DELETE ON platform.audit_log
+  FOR EACH ROW EXECUTE FUNCTION platform.forbid_change();
+
+-- Returns the id of the first row whose link to its predecessor is broken, or NULL if intact.
+CREATE FUNCTION platform.audit_first_break() RETURNS bigint
+LANGUAGE sql STABLE AS $$
+  SELECT id FROM (
+    SELECT id, prev_hash, lag(row_hash) OVER (ORDER BY id) AS expected FROM platform.audit_log
+  ) t
+  WHERE prev_hash IS DISTINCT FROM expected
+  ORDER BY id LIMIT 1
+$$;
+
+-- Transactional outbox: written in the same transaction as the change, published by a worker.
+CREATE TABLE platform.outbox (
+  id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  aggregate_type text NOT NULL,
+  aggregate_id   uuid NOT NULL,
+  event_type     text NOT NULL,
+  payload        jsonb NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  published_at   timestamptz
+);
+CREATE INDEX outbox_unpublished ON platform.outbox (id) WHERE published_at IS NULL;
+
+CREATE TABLE platform.notifications (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES identity.users,
+  kind       text NOT NULL,
+  channel    text NOT NULL CHECK (channel IN ('in_app', 'sms', 'email')),
+  template   text NOT NULL,
+  params     jsonb NOT NULL DEFAULT '{}',
+  status     text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed', 'read')),
+  attempts   int NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at    timestamptz
+);
+CREATE INDEX notifications_queue ON platform.notifications (created_at) WHERE status = 'queued';
+CREATE INDEX notifications_user  ON platform.notifications (user_id, created_at DESC);
+
+CREATE TABLE platform.notification_preferences (
+  user_id uuid NOT NULL REFERENCES identity.users,
+  kind    text NOT NULL,
+  channel text NOT NULL CHECK (channel IN ('in_app', 'sms', 'email')),
+  enabled boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (user_id, kind, channel)
+);
+
+CREATE TABLE platform.assistant_sessions (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES identity.users,
+  org_id     uuid REFERENCES identity.organisations,
+  assistant  text NOT NULL CHECK (assistant IN ('shopping', 'business')),
+  started_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Content is stored after redaction only (see the data protection design).
+CREATE TABLE platform.assistant_messages (
+  id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  session_id       uuid NOT NULL REFERENCES platform.assistant_sessions,
+  role             text NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
+  content_redacted text NOT NULL,
+  tool_name        text,
+  tokens_in        int CHECK (tokens_in >= 0),
+  tokens_out       int CHECK (tokens_out >= 0),
+  latency_ms       int CHECK (latency_ms >= 0),
+  feedback         smallint CHECK (feedback IN (-1, 1)),
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX assistant_messages_session ON platform.assistant_messages (session_id, id);
+
+CREATE TABLE platform.settings (
+  setting_key   text PRIMARY KEY,
+  setting_value jsonb NOT NULL,
+  updated_by    uuid REFERENCES identity.users,
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO platform.settings (setting_key, setting_value) VALUES
+  ('order.accept_window_hours', '24'),
+  ('order.auto_complete_days', '3'),
+  ('stock.reservation_minutes', '10'),
+  ('trust.half_life_days', '180'),
+  ('vat.rate_bp', '1800'),
+  ('auction.extend_window_sec', '120'),
+  ('verification.sla_hours', '24');

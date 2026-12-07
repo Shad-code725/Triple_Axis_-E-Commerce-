@@ -1,0 +1,39 @@
+# Mercado Atlas
+
+Asset-light, Kigali-first marketplace with three sides over one catalog, one stock count, one identity/trust system and one ledger:
+B2C (shoppers), B2B (wholesale buyers and sellers), B2E (enterprises running RFQ reverse auctions).
+Sellers own their stock; the platform never owns goods. Payments are MTN MoMo (RWF). Compliance: Rwanda DPPL.
+
+## Source of truth
+The six documents in `docs/SOURCES.md` define what to build. Read the relevant one before changing behaviour.
+Requirement IDs (FR-PLT-nn, FR-B2C-nn, FR-B2B-nn, FR-SEL-nn, FR-B2E-nn, FR-INT-nn, FR-DAT-nn, NFR-xxx-nn) come from the SRS.
+Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Reference both in commits and PRs.
+
+## Stack (Architecture ADR-01, to be confirmed in Sprint 1 as decision D1)
+- One TypeScript web app (Next.js, React, Tailwind) with route groups: shop, business, enterprise, console, admin
+- Node.js + TypeScript API, modular monolith (NestJS-style modules); nine domain modules
+- PostgreSQL (schemas: identity, catalog, orders, payments, rfq, platform), Redis, object storage
+- Search: PostgreSQL full-text + trigram at launch
+- Modules talk through in-process interfaces and published events, never through each other's tables
+
+## Non-negotiable rules
+- Money in integer RWF; every money movement is a balanced ledger entry; ledger tables are append-only
+- An order becomes Paid only after the MoMo callback AND a status query agree; use an idempotency key per request
+- Stock reservations last 10 minutes; order status, bids and reservations are guarded in the database, do not bypass
+- Auctions: supplier identity hidden until award; anti-sniping (last 2 min extends by 2 min, cap 30 min, end time never moves earlier)
+- Unverified sellers cannot publish (verification lock); trust score decays
+- Role checks in the API on every request, plus RLS by organisation as a second line of defence
+- Personal data handling follows DPPL; the AI assistants only see data the caller may see
+
+## Repository layout
+- `db/` schema SQL (six files in load order) and `tests/test_schema.cjs` (78 checks on PGlite)
+- `docs/` pointers and the sprint backlog
+- `apps/` and `packages/` empty until Sprint 1 sets up the repo (D1)
+
+## Commands
+- Schema checks: `cd db && npm install @electric-sql/pglite && node tests/test_schema.cjs schema` (expects 78 passed)
+
+## Working style
+- Small PRs tied to a requirement ID and a test case
+- Definition of done is in the Project Plan section 8
+- Where a document is silent or contradicts another, stop and ask; do not invent behaviour. Open decisions are D1 to D12 in Project Plan section 6
