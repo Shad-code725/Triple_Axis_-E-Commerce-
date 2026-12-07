@@ -26,15 +26,16 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 - Personal data handling follows DPPL; the AI assistants only see data the caller may see
 
 ## Repository layout
-- `db/` schema SQL (six files in load order) and `tests/test_schema.cjs` (78 checks on PGlite)
+- `db/schema/` node-pg-migrate SQL migrations in load order (01-06 the published schema, 07 RLS); `db/tests/` schema, RLS and migration checks on PGlite
 - `docs/` pointers and the sprint backlog
 - `apps/web` (Next.js, route groups per side), `apps/api` (NestJS core API), `packages/shared` (money, ids, time)
-- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder)
+- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder), 0003 row-level security (roles app_user, app_public, app_service)
 
 ## Commands
 - Install: `pnpm install` (pnpm workspaces; Node 22+)
 - Everything: `pnpm turbo run build typecheck test`
-- Schema checks: `pnpm db:check` (expects 78 passed)
+- Schema checks: `pnpm db:check` (79 schema checks, 43 RLS checks, node-pg-migrate run on PGlite, bundle up to date)
+- New migration: next numbered file in `db/schema/`, enable RLS and add policies for any new table (ADR 0003), then `pnpm --filter @mercado-atlas/db bundle`
 - TypeScript is 7.x: `@types/*` load only when named in `types` (set to node in `tsconfig.base.json`)
 
 ## Working style

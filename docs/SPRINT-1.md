@@ -6,7 +6,7 @@ Outside the code, start in the same sprint: MoMo sandbox request, brief counsel 
 ## Engineering tasks
 1. Confirm ADR-01 and the stack (decision D1); record the outcome in `docs/adr/0001-stack.md`
 2. Monorepo: `apps/web` (Next.js), `apps/api` (Node + TypeScript modules), `packages/shared` (types, money, ids)
-3. CI: lint, typecheck, unit tests, and the 78 schema checks on every PR
+3. CI: lint, typecheck, unit tests, and `pnpm db:check` (schema, RLS and migration checks) on every PR
 4. Local environment: docker compose with PostgreSQL 13+, Redis, object storage emulator
 5. Database migrations: turn `db/schema/01..06` into the chosen migration tool, keeping load order; add RLS policies (pattern in DB spec section 1)
 6. API conventions: error format, pagination, idempotency-key middleware, request IDs, role guard

@@ -1,0 +1,226 @@
+// Checks the row-level security policies in 07_rls.sql (ADR 0003, NFR-SEC-02) on PGlite.
+// Usage: node tests/test_rls.cjs schema
+const fs = require('fs');
+const path = require('path');
+const { PGlite } = require('@electric-sql/pglite');
+
+const dir = process.argv[2];
+let passed = 0;
+const failures = [];
+const ok = (name) => { passed += 1; console.log('  ok  ' + name); };
+const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FAIL ' + name + ' -> ' + why); };
+
+(async () => {
+  const db = new PGlite();
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  }
+  const q = async (sql, p) => (await db.query(sql, p)).rows;
+  const one = async (sql, p) => (await q(sql, p))[0];
+
+  // Switch identity the way the API will: a role plus the two session settings.
+  const as = async (role, org, user) => {
+    await db.exec('RESET ROLE');
+    await db.query("SELECT set_config('app.org_id', $1, false), set_config('app.user_id', $2, false)", [org || '', user || '']);
+    if (role) await db.exec(`SET ROLE ${role}`);
+  };
+  const count = async (sql, p) => (await one(`SELECT count(*)::int AS n FROM (${sql}) t`, p)).n;
+  const expectCount = async (name, sql, p, n) => {
+    try { const got = await count(sql, p); if (got === n) ok(name); else bad(name, `expected ${n}, got ${got}`); }
+    catch (e) { bad(name, e.message); }
+  };
+  const expectRefused = async (name, sql, p) => {
+    try {
+      const r = await db.query(sql, p);
+      if (r.affectedRows === 0) ok(name); else bad(name, `expected refusal, ${r.affectedRows} rows changed`);
+    } catch (e) {
+      if (/row-level security|permission denied/i.test(e.message)) ok(name); else bad(name, 'wrong error: ' + e.message);
+    }
+  };
+  const expectWorks = async (name, sql, p) => {
+    try { await db.query(sql, p); ok(name); } catch (e) { bad(name, e.message); }
+  };
+
+  // ---------------------------------------------------------------- world (as owner)
+  await as(null);
+  const user = async (phone, name) => (await one('INSERT INTO identity.users (phone_e164, full_name) VALUES ($1,$2) RETURNING id', [phone, name])).id;
+  const org = async (kind, seller, name, status) => (await one(
+    `INSERT INTO identity.organisations (kind, is_seller, seller_tier, legal_name, verification_status)
+     VALUES ($1,$2,$3,$4,$5) RETURNING id`, [kind, seller, seller ? 'starter' : null, name, status])).id;
+  const member = (o, u, role) => q('INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,$3)', [o, u, role]);
+
+  const uA = await user('+250788100001', 'Seller A owner');
+  const uB = await user('+250788100002', 'Seller B owner');
+  const uC = await user('+250788100003', 'Unverified seller owner');
+  const uS = await user('+250788100004', 'Shopper');
+  const uS2 = await user('+250788100005', 'Other shopper');
+  const uBB = await user('+250788100006', 'Business buyer');
+  const uBU = await user('+250788100007', 'Unverified business buyer');
+  const uE = await user('+250788100008', 'Enterprise officer');
+  const A = await org('business', true, 'Seller A', 'verified');
+  const B = await org('business', true, 'Seller B', 'verified');
+  const C = await org('business', true, 'Seller C', 'unverified');
+  const BB = await org('business', false, 'Verified buyer', 'verified');
+  const BU = await org('business', false, 'Unverified buyer', 'unverified');
+  const E = await org('enterprise', false, 'Enterprise', 'verified');
+  await member(A, uA, 'owner'); await member(B, uB, 'owner'); await member(C, uC, 'owner');
+  await member(BB, uBB, 'owner'); await member(BU, uBU, 'owner'); await member(E, uE, 'procurement_officer');
+
+  const cat = (await one("INSERT INTO catalog.categories (slug, name) VALUES ('staples','Staples') RETURNING id")).id;
+  const product = async (seller, title, status, channels) => (await one(
+    'INSERT INTO catalog.products (seller_org_id, category_id, title, status, channels) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+    [seller, cat, title, status, channels])).id;
+  const pA = await product(A, 'A rice', 'active', ['b2c', 'b2b']);
+  const pAdraft = await product(A, 'A draft', 'draft', ['b2c']);
+  const pBwholesale = await product(B, 'B wholesale only', 'active', ['b2b']);
+  await product(B, 'B draft', 'draft', ['b2c']);
+  const vA = (await one("INSERT INTO catalog.variants (product_id, sku) VALUES ($1,'A-RICE') RETURNING id", [pA])).id;
+  const vB = (await one("INSERT INTO catalog.variants (product_id, sku) VALUES ($1,'B-WHOLE') RETURNING id", [pBwholesale])).id;
+  await q('INSERT INTO catalog.stock_items (variant_id, on_hand) VALUES ($1, 10), ($2, 10)', [vA, vB]);
+  await q(`INSERT INTO catalog.price_rules (variant_id, channel, buyer_org_id, min_qty, unit_price) VALUES
+           ($1,'b2c',NULL,1,1000), ($1,'b2b',NULL,1,900), ($1,'b2b',$2,1,850), ($1,'b2b',$3,1,800)`, [vA, BB, BU]);
+
+  const addr = (await one(`INSERT INTO orders.addresses (user_id, recipient_name, phone_e164, district, sector)
+                           VALUES ($1,'Shopper','+250788100004','Gasabo','Remera') RETURNING id`, [uS])).id;
+  const addr2 = (await one(`INSERT INTO orders.addresses (user_id, recipient_name, phone_e164, district, sector)
+                            VALUES ($1,'Other','+250788100005','Kicukiro','Niboye') RETURNING id`, [uS2])).id;
+  const co = (await one("INSERT INTO orders.checkouts (buyer_user_id, channel, total_amount, address_id) VALUES ($1,'b2c',5000,$2) RETURNING id", [uS, addr])).id;
+  const ordA = (await one(`INSERT INTO orders.orders (checkout_id, channel, buyer_user_id, seller_org_id, subtotal, delivery_fee, total)
+                           VALUES ($1,'b2c',$2,$3,4500,500,5000) RETURNING id`, [co, uS, A])).id;
+  await q("INSERT INTO orders.order_lines (order_id, variant_id, title, sku, qty, unit_price, line_total) VALUES ($1,$2,'A rice','A-RICE',1,4500,4500)", [ordA, vA]);
+  await q("INSERT INTO payments.payments (checkout_id, idempotency_key, payer_msisdn_enc, amount) VALUES ($1,'k-rls','\\x00',5000)", [co]);
+  await q("INSERT INTO payments.invoices (number, order_id, seller_org_id, buyer_user_id, subtotal, tax_total, total) VALUES ('INV-900001',$1,$2,$3,4500,686,5000)", [ordA, A, uS]);
+  const acctA = (await one("INSERT INTO payments.ledger_accounts (code, owner_type, owner_id, name) VALUES ('SELLER_PAYABLE:A','seller',$1,'A payable') RETURNING id", [A])).id;
+  const acctB = (await one("INSERT INTO payments.ledger_accounts (code, owner_type, owner_id, name) VALUES ('SELLER_PAYABLE:B','seller',$1,'B payable') RETURNING id", [B])).id;
+  await q('SELECT payments.post_sale($1,$2,10000,800)', [ordA, acctA]);
+  await q("INSERT INTO platform.notifications (user_id, kind, channel, template) VALUES ($1,'order','in_app','t'), ($2,'order','in_app','t')", [uS, uS2]);
+
+  const rfq = async (status, title) => (await one(
+    `INSERT INTO rfq.rfqs (enterprise_org_id, created_by, title, status, opens_at, scheduled_closes_at, closes_at)
+     VALUES ($1,$2,$3,$4, now() - interval '1 hour', now() + interval '1 hour', now() + interval '1 hour') RETURNING id`,
+    [E, uE, title, status])).id;
+  const rOpen = await rfq('open', 'Open RFQ');
+  const rDraft = (await one("INSERT INTO rfq.rfqs (enterprise_org_id, created_by, title) VALUES ($1,$2,'Draft RFQ') RETURNING id", [E, uE])).id;
+  const rSoon = (await one(
+    `INSERT INTO rfq.rfqs (enterprise_org_id, created_by, title, status, opens_at, scheduled_closes_at, closes_at)
+     VALUES ($1,$2,'Closing soon','open', now() - interval '1 hour', now() + interval '60 seconds', now() + interval '60 seconds') RETURNING id`,
+    [E, uE])).id;
+  const bid = (r, s, u, price, key) => q(
+    `INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key)
+     VALUES ($1,$2,$3,$4,7,current_date + 30,$5)`, [r, s, u, price, key]);
+  await bid(rOpen, A, uA, 100000, 'a-1');
+  await bid(rOpen, B, uB, 95000, 'b-1');
+
+  // ---------------------------------------------------------------- coverage
+  await expectCount('every table in the six schemas has RLS enabled',
+    `SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind = 'r' AND n.nspname IN ('identity','catalog','orders','payments','rfq','platform')
+        AND NOT c.relrowsecurity`, [], 0);
+  await expectCount('every table has a service policy',
+    `SELECT 1 FROM pg_tables t WHERE t.schemaname IN ('identity','catalog','orders','payments','rfq','platform')
+        AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = t.schemaname AND p.tablename = t.tablename
+                          AND p.policyname = 'service_all')`, [], 0);
+
+  // ---------------------------------------------------------------- catalog
+  await as('app_user', A, uA);
+  await expectCount("seller sees its own draft and no other seller's draft",
+    "SELECT 1 FROM catalog.products WHERE status = 'draft'", [], 1);
+  await as('app_user', null, uS);
+  await expectCount('shopper sees only active B2C products', 'SELECT 1 FROM catalog.products', [], 1);
+  await expectCount('shopper sees only the B2C list price', 'SELECT 1 FROM catalog.price_rules', [], 1);
+  await as('app_user', BU, uBU);
+  await expectCount('unverified business buyer sees no wholesale prices',
+    "SELECT 1 FROM catalog.price_rules WHERE channel = 'b2b'", [], 0);
+  await as('app_user', BB, uBB);
+  await expectCount("verified business buyer sees B2B list and its own price, not another buyer's",
+    "SELECT 1 FROM catalog.price_rules WHERE channel = 'b2b'", [], 2);
+  await expectCount('verified business buyer sees B2B-only listings', 'SELECT 1 FROM catalog.products WHERE id = $1', [pBwholesale], 1);
+  await as('app_public');
+  await expectCount('public role sees active B2C products only', 'SELECT 1 FROM catalog.products', [], 1);
+  await expectCount('public role sees B2C list prices only', 'SELECT 1 FROM catalog.price_rules', [], 1);
+  await expectRefused('public role cannot read orders', 'SELECT 1 FROM orders.orders');
+
+  await as('app_user', C, uC);
+  await expectRefused('unverified seller cannot publish (verification lock)',
+    "INSERT INTO catalog.products (seller_org_id, category_id, title, status) VALUES ($1,$2,'C item','active')", [C, cat]);
+  await expectWorks('unverified seller can save a draft',
+    "INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'C draft')", [C, cat]);
+  await expectRefused("unverified seller cannot mark its own organisation verified",
+    "UPDATE identity.organisations SET verification_status = 'verified' WHERE id = $1", [C]);
+  await as('app_user', B, uB);
+  await expectRefused("seller cannot edit another seller's product", "UPDATE catalog.products SET title = 'x' WHERE id = $1", [pA]);
+  await expectRefused("seller cannot add a price to another seller's variant",
+    "INSERT INTO catalog.price_rules (variant_id, channel, min_qty, unit_price) VALUES ($1,'b2c',1,1)", [vA]);
+
+  // ---------------------------------------------------------------- orders and money
+  await as('app_user', null, uS);
+  await expectCount('shopper sees its order', 'SELECT 1 FROM orders.orders', [], 1);
+  await expectCount('shopper sees its order lines and invoice',
+    'SELECT 1 FROM orders.order_lines UNION ALL SELECT 1 FROM payments.invoices', [], 2);
+  await expectWorks('shopper checkout can reserve the seller\'s stock (definer function)',
+    'SELECT catalog.reserve_stock($1, $2, 2)', [vA, ordA]);
+  await as('app_user', null, uS2);
+  await expectCount("another shopper sees none of it",
+    'SELECT 1 FROM orders.orders UNION ALL SELECT 1 FROM payments.invoices UNION ALL SELECT 1 FROM payments.payments', [], 0);
+  await expectCount('another shopper sees only its own address', 'SELECT 1 FROM orders.addresses', [], 1);
+  await expectCount('another shopper sees only its own notification', 'SELECT 1 FROM platform.notifications', [], 1);
+  await as('app_user', A, uA);
+  await expectCount('seller sees its order, the payment and the delivery address',
+    'SELECT 1 FROM orders.orders UNION ALL SELECT 1 FROM payments.payments UNION ALL SELECT 1 FROM orders.addresses', [], 3);
+  await expectCount('seller sees its own ledger entries only', 'SELECT 1 FROM payments.ledger_entries', [], 1);
+  await expectRefused('seller cannot write to the ledger',
+    "INSERT INTO payments.ledger_entries (txn_id, account_id, direction, amount) VALUES (gen_random_uuid(), $1, 'credit', 1)", [acctA]);
+  await expectRefused('seller cannot read the balances view', 'SELECT 1 FROM payments.account_balances');
+  await as('app_user', B, uB);
+  await expectCount("another seller sees none of seller A's order, money or address",
+    `SELECT 1 FROM orders.orders UNION ALL SELECT 1 FROM payments.payments UNION ALL SELECT 1 FROM orders.addresses
+     UNION ALL SELECT 1 FROM payments.ledger_entries`, [], 0);
+  await expectCount("another seller sees seller A's stock reservation not at all", 'SELECT 1 FROM catalog.stock_reservations', [], 0);
+  void acctB; void addr2;
+
+  // ---------------------------------------------------------------- rfq and bids
+  await as('app_user', A, uA);
+  await expectCount('supplier sees the open RFQ but not the draft', 'SELECT 1 FROM rfq.rfqs WHERE id IN ($1,$2)', [rOpen, rDraft], 1);
+  await expectCount('supplier sees only its own bid', 'SELECT 1 FROM rfq.bids', [], 1);
+  await expectRefused('supplier cannot read the ranking view', 'SELECT 1 FROM rfq.bid_ranking');
+  await expectRefused('supplier cannot bid as another supplier',
+    `INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key)
+     VALUES ($1,$2,$3,90000,7,current_date + 30,'forged')`, [rOpen, B, uA]);
+  await expectWorks('supplier bids inside the final window',
+    `INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key)
+     VALUES ($1,$2,$3,90000,7,current_date + 30,'snipe')`, [rSoon, A, uA]);
+  await as(null);
+  const ext = await one('SELECT extract(epoch FROM closes_at - scheduled_closes_at)::int AS s FROM rfq.rfqs WHERE id = $1', [rSoon]);
+  if (ext.s >= 115 && ext.s <= 125) ok('anti-sniping still extends the end time under RLS (definer trigger)');
+  else bad('anti-sniping still extends the end time under RLS (definer trigger)', `extended by ${ext.s} s`);
+  await as('app_user', BB, uBB);
+  await expectCount('a non-seller organisation sees no RFQs', 'SELECT 1 FROM rfq.rfqs', [], 0);
+  await as('app_user', E, uE);
+  await expectCount('the enterprise sees all its RFQs and every bid',
+    'SELECT 1 FROM rfq.rfqs UNION ALL SELECT 1 FROM rfq.bids', [], 3 + 3);
+  await as('app_user', null, null);
+  await expectCount('no organisation or user set sees no RFQs, bids or orders',
+    'SELECT 1 FROM rfq.rfqs UNION ALL SELECT 1 FROM rfq.bids UNION ALL SELECT 1 FROM orders.orders', [], 0);
+
+  // ---------------------------------------------------------------- audit and service
+  await as('app_user', A, uA);
+  await expectWorks('a member writes an audit row for its own action',
+    "INSERT INTO platform.audit_log (actor_user_id, action, subject_type, details) VALUES ($1,'product.updated','product','{}')", [uA]);
+  await expectRefused('a member cannot write an audit row as someone else',
+    "INSERT INTO platform.audit_log (actor_user_id, action, subject_type, details) VALUES ($1,'x','product','{}')", [uB]);
+  await expectRefused('a member cannot read the audit log', 'SELECT 1 FROM platform.audit_log');
+  await as(null);
+  await as('app_user', B, uB);
+  await expectWorks('second member writes an audit row',
+    "INSERT INTO platform.audit_log (actor_user_id, action, subject_type, details) VALUES ($1,'product.updated','product','{}')", [uB]);
+  await as(null);
+  const brk = await one('SELECT platform.audit_first_break() AS id');
+  if (brk.id === null) ok('the audit hash chain is intact after app_user inserts'); else bad('the audit hash chain is intact after app_user inserts', 'break at ' + brk.id);
+  await as('app_service');
+  await expectCount('the service role sees every order and bid',
+    'SELECT 1 FROM orders.orders UNION ALL SELECT 1 FROM rfq.bids', [], 1 + 3);
+
+  await as(null);
+  console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
+  if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
+})().catch((e) => { console.error('crash', e); process.exit(2); });
