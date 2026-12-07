@@ -1,22 +1,23 @@
 import 'reflect-metadata';
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from '../app.module';
-import { configureApp } from '../app';
+import { createTestApp } from '../testing/test-app';
+import { startTestDb, type TestDb } from '../testing/test-db';
 
 describe('health routes', () => {
+  let testDb: TestDb;
   let app: INestApplication;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = configureApp(moduleRef.createNestApplication());
-    await app.init();
+    testDb = await startTestDb();
+    app = await createTestApp({ pool: testDb.pool() });
   });
 
   afterAll(async () => {
     await app.close();
+    await testDb.stop();
   });
 
   it('serves liveness and readiness outside the version prefix', async () => {
@@ -26,5 +27,15 @@ describe('health routes', () => {
 
   it('does not serve health under /api/v1', async () => {
     await request(app.getHttpServer()).get('/api/v1/healthz').expect(404);
+  });
+
+  it('reports not ready when the database cannot be reached', async () => {
+    const down = await createTestApp({ pool: new Pool({ connectionString: 'postgres://postgres@127.0.0.1:1/none', connectionTimeoutMillis: 500 }) });
+    try {
+      await request(down.getHttpServer()).get('/readyz').expect(503, { status: 'unavailable' });
+      await request(down.getHttpServer()).get('/healthz').expect(200);
+    } finally {
+      await down.close();
+    }
   });
 });

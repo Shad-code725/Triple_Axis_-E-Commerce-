@@ -1,6 +1,6 @@
 // Runs node-pg-migrate against PGlite over the Postgres wire protocol, so the migration tool itself is
 // exercised without a database server. Checks: every migration applies in order, a second run applies
-// nothing, and the result holds the 52 tables the schema defines.
+// nothing, and the result holds the 53 tables the schema defines.
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { runner } from 'node-pg-migrate';
@@ -45,7 +45,7 @@ try {
       WHERE table_type = 'BASE TABLE'
         AND table_schema IN ('identity', 'catalog', 'orders', 'payments', 'rfq', 'platform')`,
   );
-  check('the schema holds 52 tables', tables.rows[0].n === 52, String(tables.rows[0].n));
+  check('the schema holds 53 tables', tables.rows[0].n === 53, String(tables.rows[0].n));
 } catch (e) {
   check('migrations run', false, e.message);
 } finally {
