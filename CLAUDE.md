@@ -28,10 +28,14 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 ## Repository layout
 - `db/` schema SQL (six files in load order) and `tests/test_schema.cjs` (78 checks on PGlite)
 - `docs/` pointers and the sprint backlog
-- `apps/` and `packages/` empty until Sprint 1 sets up the repo (D1)
+- `apps/web` (Next.js, route groups per side), `apps/api` (NestJS core API), `packages/shared` (money, ids, time)
+- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder)
 
 ## Commands
-- Schema checks: `cd db && npm install @electric-sql/pglite && node tests/test_schema.cjs schema` (expects 78 passed)
+- Install: `pnpm install` (pnpm workspaces; Node 22+)
+- Everything: `pnpm turbo run build typecheck test`
+- Schema checks: `pnpm db:check` (expects 78 passed)
+- TypeScript is 7.x: `@types/*` load only when named in `types` (set to node in `tsconfig.base.json`)
 
 ## Working style
 - Small PRs tied to a requirement ID and a test case

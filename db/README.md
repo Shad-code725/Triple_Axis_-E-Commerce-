@@ -10,9 +10,11 @@ PostgreSQL schema for Mercado Atlas, as published in the Database Schema and API
 
 ## Run the checks
 
+From the repository root:
+
 ```
-npm install @electric-sql/pglite
-node tests/test_schema.cjs schema
+pnpm install
+pnpm db:check
 ```
 
 Expected last line: `78 checks passed, 0 failed`.

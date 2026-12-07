@@ -1,0 +1,12 @@
+{
+  "name": "@mercado-atlas/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PostgreSQL schema (six files in load order) and the 78 PGlite schema checks",
+  "scripts": {
+    "test": "node tests/test_schema.cjs schema"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
+  }
+}
