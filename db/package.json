@@ -1,0 +1,19 @@
+{
+  "name": "@mercado-atlas/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PostgreSQL schema as node-pg-migrate SQL migrations (load order = file order) and the schema checks",
+  "scripts": {
+    "test": "node bundle.mjs --check && node tests/test_schema.cjs schema && node tests/test_rls.cjs schema && node tests/test_migrate.mjs",
+    "migrate": "node-pg-migrate up --migrations-dir schema --migrations-table pgmigrations --check-order",
+    "bundle": "node bundle.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-socket": "^0.3.1"
+  },
+  "dependencies": {
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1"
+  }
+}

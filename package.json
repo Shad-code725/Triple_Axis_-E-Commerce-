@@ -1,0 +1,24 @@
+{
+  "name": "mercado-atlas",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint --max-warnings 0 .",
+    "test": "turbo run test",
+    "dev": "turbo run dev",
+    "db:check": "pnpm --filter @mercado-atlas/db test",
+    "audit": "pnpm audit --audit-level high"
+  },
+  "devDependencies": {
+    "@mercado-atlas/lint": "workspace:*",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2"
+  }
+}
