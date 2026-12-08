@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AuditModule } from './audit/audit.module';
 import { AccessGuard } from './common/access';
 import { IdempotencyInterceptor } from './common/idempotency';
 import { ProblemFilter } from './common/problem.filter';
@@ -11,7 +12,7 @@ import { HealthController } from './health/health.controller';
 // Domain modules (identity, catalog, orders, payments, rfq, notifications, ai gateway, admin, reporting)
 // are added here as they are built (Architecture section 3).
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, AuditModule],
   controllers: [HealthController],
   providers: [
     { provide: SESSION_RESOLVER, useClass: AnonymousSessionResolver },
