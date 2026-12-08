@@ -32,10 +32,11 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Lint
-        run: pnpm lint
+      # Build first: type-aware lint rules read packages/shared through its compiled declarations.
       - name: Build and typecheck
         run: pnpm turbo run build typecheck
+      - name: Lint
+        run: pnpm lint
       - name: Unit and API tests
         run: pnpm turbo run test --filter=!@mercado-atlas/db
       - name: Schema, RLS and migration checks
@@ -51,6 +52,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 26
+          # The audit installs nothing, so there is no pnpm store to cache; saving one fails the job.
+          package-manager-cache: false
       # A high or critical advisory fails the build (Architecture 8.2).
       - run: pnpm audit --audit-level high
 
