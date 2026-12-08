@@ -1,4 +1,4 @@
-// Runs the six DDL files on a real PostgreSQL engine (PGlite) and checks the rules they claim.
+// Runs the schema migrations on a real PostgreSQL engine (PGlite) and checks the rules they claim.
 const fs = require('fs');
 const path = require('path');
 const { PGlite } = require('@electric-sql/pglite');
@@ -180,6 +180,19 @@ async function expectValue(db, name, sql, params, check) {
     "SELECT count(*)::int AS n FROM platform.audit_log a JOIN platform.audit_log p ON p.id = a.id - 1 WHERE a.prev_hash = p.row_hash", [], v => v.n === 2);
   await expectError(db, 'audit log cannot be edited', "UPDATE platform.audit_log SET action = 'x'", [], /append-only/);
   await expectError(db, 'audit log cannot be deleted', "DELETE FROM platform.audit_log", [], /append-only/);
+  // 09_audit_hash.sql: the check recomputes each row's hash (NFR-SEC-06, TC-NFR-SEC-06).
+  await db.exec("SET TimeZone = 'Africa/Kigali'");
+  await expectValue(db, 'audit hashes do not depend on the session time zone', "SELECT platform.audit_first_break() AS b", [], v => v.b === null);
+  await db.exec("RESET TimeZone");
+  await q("INSERT INTO platform.audit_log (occurred_at, action, subject_type) VALUES ('2020-01-01T00:00:00Z', 'order.backdated', 'order')");
+  await expectValue(db, 'an audit row cannot be backdated',
+    "SELECT occurred_at > now() - interval '1 minute' AS fresh FROM platform.audit_log WHERE action = 'order.backdated'", [], v => v.fresh === true);
+  // Tamper as the table owner could, bypassing the append-only trigger, and change content only.
+  const second = (await q("SELECT id FROM platform.audit_log ORDER BY id OFFSET 1 LIMIT 1"))[0].id;
+  await db.exec(`ALTER TABLE platform.audit_log DISABLE TRIGGER audit_append_only;
+    UPDATE platform.audit_log SET details = '{"amount": 999999}' WHERE id = ${second};
+    ALTER TABLE platform.audit_log ENABLE TRIGGER audit_append_only;`);
+  await expectValue(db, 'a changed audit row breaks the chain check, which names it', "SELECT platform.audit_first_break() AS b", [], v => String(v.b) === String(second));
   await expectOk(db, 'outbox event written', "INSERT INTO platform.outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('order',$1,'order.paid','{}')", [ord.id]);
   await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 7);
 

@@ -3,11 +3,14 @@ import type { Request } from 'express';
 import type { PoolClient } from 'pg';
 import type { Principal } from './session';
 
-// One store per request: the correlation ID from the first middleware on, and the transaction's client
-// while the handler runs (ADR 0004). Code deep in a module reads it instead of passing it down.
+// One store per request: the correlation ID from the first middleware on, and while the handler runs the
+// transaction's client and the caller it acts for (ADR 0004). Code deep in a module reads it instead of
+// passing it down.
 export interface RequestContext {
   requestId: string;
   db?: PoolClient;
+  userId?: string;
+  orgId?: string;
 }
 
 export const requestContext = new AsyncLocalStorage<RequestContext>();
