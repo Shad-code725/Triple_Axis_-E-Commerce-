@@ -38,7 +38,8 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 - Everything: `pnpm lint && pnpm turbo run build typecheck test`
 - Lint: `pnpm lint` (zero warnings allowed); dependency scan: `pnpm audit`
 - CI (GitHub Actions) on every PR and on main: lint, build, typecheck, tests, `pnpm db:check`, `pnpm audit --audit-level high`, gitleaks
-- Schema checks: `pnpm db:check` (84 schema checks, 43 RLS checks, node-pg-migrate run on PGlite, bundle up to date)
+- Schema checks: `pnpm db:check` (84 schema checks, 43 RLS checks, node-pg-migrate run on PGlite, bundle up to date, 29 seed checks)
+- Demo data: `DATABASE_URL=... pnpm db:seed` on a freshly migrated database (Kigali world from `db/seed/world.mjs`, synthetic, same every run)
 - New migration: next numbered file in `db/schema/`, enable RLS and add policies for any new table (ADR 0003), then `pnpm --filter @mercado-atlas/db bundle`
 - TypeScript is 7.x: `@types/*` load only when named in `types` (set to node in `tsconfig.base.json`)
 

@@ -12,7 +12,8 @@
     "test": "turbo run test",
     "dev": "turbo run dev",
     "db:check": "pnpm --filter @mercado-atlas/db test",
-    "audit": "pnpm audit --audit-level high"
+    "audit": "pnpm audit --audit-level high",
+    "db:seed": "pnpm --filter @mercado-atlas/db seed"
   },
   "devDependencies": {
     "@mercado-atlas/lint": "workspace:*",
