@@ -21,7 +21,13 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:kms:af-south-1:111122223333:key/00000000-0000-0000-0000-000000000000" }
   }
   mock_resource "aws_db_instance" {
-    defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:af-south-1:111122223333:secret:rds-mock" }] }
+    defaults = {
+      master_user_secret = [{
+        secret_arn    = "arn:aws:secretsmanager:af-south-1:111122223333:secret:rds-mock"
+        kms_key_id    = "arn:aws:kms:af-south-1:111122223333:key/00000000-0000-0000-0000-000000000000"
+        secret_status = "active"
+      }]
+    }
   }
 }
 
