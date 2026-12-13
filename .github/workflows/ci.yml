@@ -59,6 +59,10 @@ jobs:
       - run: pnpm local:up
       - name: Set up twice (the second run must change nothing)
         run: pnpm local:setup && pnpm local:setup
+      - name: Redis client checks against the real Redis
+        run: pnpm --filter @mercado-atlas/api exec vitest run src/redis
+        env:
+          REDIS_TEST_URL: redis://127.0.0.1:6379
       - name: API is ready against the local services
         run: |
           pnpm --filter @mercado-atlas/shared --filter @mercado-atlas/api build

@@ -3,9 +3,17 @@ import { createClient } from 'redis';
 
 export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
 
-// The part of the Redis client the API uses so far. Tests stand in for it.
+// The part of Redis the API uses. Tests stand in for it with memoryRedis(); redis.contract.test.ts runs
+// the same checks against both. TTLs are in milliseconds.
 export interface RedisClient {
   ping(): Promise<string>;
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, ttlMs: number): Promise<void>;
+  del(keys: string[]): Promise<number>;
+  sAdd(key: string, member: string): Promise<void>;
+  sRem(key: string, member: string): Promise<void>;
+  sMembers(key: string): Promise<string[]>;
+  pExpire(key: string, ttlMs: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -13,9 +21,9 @@ const logger = new Logger('Redis');
 
 // Connects in the background and keeps retrying, so the API starts while Redis is down and /readyz
 // reports it. With the offline queue off, a command fails at once instead of waiting for a connection.
-export function redisFromEnv(): RedisClient {
+export function redisFromEnv(url = process.env.REDIS_URL ?? 'redis://localhost:6379'): RedisClient {
   const client = createClient({
-    url: process.env.REDIS_URL ?? 'redis://localhost:6379',
+    url,
     disableOfflineQueue: true,
     socket: { connectTimeout: 2000, reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000) },
   });
@@ -30,6 +38,21 @@ export function redisFromEnv(): RedisClient {
   void client.connect().catch(() => undefined);
   return {
     ping: () => client.ping(),
+    get: (key) => client.get(key),
+    set: async (key, value, ttlMs) => {
+      await client.set(key, value, { expiration: { type: 'PX', value: Math.max(1, Math.ceil(ttlMs)) } });
+    },
+    del: (keys) => (keys.length === 0 ? Promise.resolve(0) : client.del(keys)),
+    sAdd: async (key, member) => {
+      await client.sAdd(key, member);
+    },
+    sRem: async (key, member) => {
+      await client.sRem(key, member);
+    },
+    sMembers: (key) => client.sMembers(key),
+    pExpire: async (key, ttlMs) => {
+      await client.pExpire(key, Math.max(1, Math.ceil(ttlMs)));
+    },
     close: async () => {
       if (client.isOpen) await client.close();
       else client.destroy();

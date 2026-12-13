@@ -24,8 +24,10 @@ The documents leave four points open or in tension:
 | Second factor | Authenticator app (TOTP, RFC 6238) with single-use recovery codes. Required for admins, offered to owners of seller and enterprise organisations |
 
 How it works:
-- **Sessions** live in Redis (Architecture 2) under a random id in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Every POST, PUT, PATCH and DELETE needs the session's `X-CSRF-Token` (API spec). A user's sessions are indexed so "sign out everywhere" ends them all (FR-PLT-05).
-- **Idle timeout:** sessions that act on the Business Console or enterprise screens (any request with `X-Organisation-Id`, and staff routes) end after 30 minutes idle (FR-PLT-05). Shopper sessions end after the absolute lifetime.
+- **Sessions** live in Redis (Architecture 2) under the SHA-256 of a random token. The token travels in the `__Host-mercado_session` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, host-only), so a copy of Redis cannot be replayed as cookies. Roles and memberships are read from the database on every request, so a removed membership or a suspended account takes effect at once; a suspended account's sessions end.
+- **CSRF:** each session has its own token. Sign-in returns it in the body, and every POST, PUT, PATCH and DELETE from a session must send it as `X-CSRF-Token` (DB spec 10.1), or gets 403. Requests with no session need none.
+- **Idle limit:** a session that has acted for an organisation (`X-Organisation-Id`) or on a staff route counts as console use. From then on it ends after 30 minutes with no allowed request, on any route (FR-PLT-05). A shopping-only session runs to its absolute lifetime. A refused request is not activity.
+- **Sign out:** `POST /auth/logout` ends the current session. The spec has no route for "sign out everywhere" (FR-PLT-05), so the same route takes an optional body `{"everywhere": true}` that ends every session of the user.
 - **Database access before sign-in:** as ADR 0003 already states, the unauthenticated auth routes (register, codes, sign-in, reset) run as `app_service`, because `app_public` reads no user rows. They declare a fifth access marker, `@PublicAuth`, which needs no session and selects `app_service`. Only the auth module uses it, and a test keeps it off every other route.
 - **One-time codes** are 6 digits, stored hashed in Redis, single use, with an expiry and an attempt limit.
 - **Passwords** are hashed with scrypt (Node's built-in implementation).
@@ -38,7 +40,7 @@ Starting values, all configuration (the API spec leaves limits to load testing):
 | Code length, lifetime, wrong guesses before it is void | 6 digits, 10 minutes, 5 |
 | Codes per phone or email | 1 a minute, 5 an hour |
 | Failed passwords before a 15-minute lockout | 5 per account |
-| Session lifetime, idle limit on console and enterprise | 30 days, 30 minutes |
+| Session lifetime, idle limit on console and enterprise | 30 days, 30 minutes (`SESSION_LIFETIME_MINUTES`, `SESSION_CONSOLE_IDLE_MINUTES`) |
 | Minimum password length | 10 characters |
 | Rwandan mobile numbers | +250 7x xxx xxxx; MTN (78, 79) and Airtel (72, 73) prefixes |
 

@@ -21,16 +21,13 @@ export interface Principal {
   staffRoles: StaffRole[];
 }
 
-// Sessions arrive in Sprint 2 (ADR 0004, "Not in this ADR"). Until then the resolver below treats every
-// caller as anonymous; tests replace it through this token.
+// Who is calling. The app uses the Redis-backed resolver in src/sessions (ADR 0007); tests may replace it
+// through this token.
 export interface SessionResolver {
   resolve(req: Request): Promise<Principal | null>;
+  // Called by the access guard once a request is allowed. console is true when it acts for an
+  // organisation or as staff, which brings the session under the 30-minute idle limit (FR-PLT-05).
+  touch?(req: Request, console: boolean): Promise<void>;
 }
 
 export const SESSION_RESOLVER = Symbol('SESSION_RESOLVER');
-
-export class AnonymousSessionResolver implements SessionResolver {
-  resolve(): Promise<Principal | null> {
-    return Promise.resolve(null);
-  }
-}

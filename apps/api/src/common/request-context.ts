@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Request } from 'express';
 import type { PoolClient } from 'pg';
+import type { FoundSession } from '../sessions/session.service';
 import type { Principal } from './session';
 
 // One store per request: the correlation ID from the first middleware on, and while the handler runs the
@@ -25,6 +26,7 @@ export interface ApiRequest extends Request {
   principal?: Principal;
   orgId?: string;
   dbRole?: DbRole;
+  authSession?: FoundSession;
 }
 
 export type DbRole = 'app_public' | 'app_user' | 'app_service';

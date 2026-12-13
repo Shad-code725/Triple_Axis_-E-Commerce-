@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { memoryRedis } from '../testing/memory-redis';
 import { createTestApp } from '../testing/test-app';
 import { startTestDb, type TestDb } from '../testing/test-db';
 
@@ -40,7 +41,7 @@ describe('health routes', () => {
   });
 
   it('reports not ready when Redis cannot be reached', async () => {
-    const downRedis = { ping: () => Promise.reject(new Error('The client is closed')), close: () => Promise.resolve() };
+    const downRedis = { ...memoryRedis(), ping: () => Promise.reject(new Error('The client is closed')) };
     const down = await createTestApp({ pool: testDb.pool(), redis: downRedis });
     try {
       await request(down.getHttpServer()).get('/readyz').expect(503, { status: 'unavailable' });
