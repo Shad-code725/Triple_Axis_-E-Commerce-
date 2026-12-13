@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "mercado-local",
+      "credentials": [{ "accessKey": "mercado-local", "secretKey": "mercado-local-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

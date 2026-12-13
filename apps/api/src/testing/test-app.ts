@@ -7,6 +7,7 @@ import { configureApp } from '../app';
 import { AppModule } from '../app.module';
 import { type Principal, SESSION_RESOLVER, type SessionResolver } from '../common/session';
 import { DB_POOL } from '../db/database.service';
+import { REDIS_CLIENT, type RedisClient } from '../redis/redis.service';
 
 export const TEST_USER_HEADER = 'X-Test-User';
 
@@ -20,10 +21,14 @@ export class HeaderSessionResolver implements SessionResolver {
   }
 }
 
+// A Redis that always answers. Pass another to createTestApp to test Redis being down.
+export const upRedis: RedisClient = { ping: () => Promise.resolve('PONG'), close: () => Promise.resolve() };
+
 export async function createTestApp(options: {
   pool: Pool;
   principals?: Record<string, Principal>;
   controllers?: Type[];
+  redis?: RedisClient;
 }): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
@@ -31,6 +36,8 @@ export async function createTestApp(options: {
   })
     .overrideProvider(DB_POOL)
     .useValue(options.pool)
+    .overrideProvider(REDIS_CLIENT)
+    .useValue(options.redis ?? upRedis)
     .overrideProvider(SESSION_RESOLVER)
     .useValue(new HeaderSessionResolver(options.principals ?? {}))
     .compile();

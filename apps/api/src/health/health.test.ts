@@ -38,4 +38,15 @@ describe('health routes', () => {
       await down.close();
     }
   });
+
+  it('reports not ready when Redis cannot be reached', async () => {
+    const downRedis = { ping: () => Promise.reject(new Error('The client is closed')), close: () => Promise.resolve() };
+    const down = await createTestApp({ pool: testDb.pool(), redis: downRedis });
+    try {
+      await request(down.getHttpServer()).get('/readyz').expect(503, { status: 'unavailable' });
+      await request(down.getHttpServer()).get('/healthz').expect(200);
+    } finally {
+      await down.close();
+    }
+  });
 });

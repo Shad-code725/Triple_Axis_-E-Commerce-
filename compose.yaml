@@ -1,0 +1,61 @@
+# Sprint 1 task 4: the local environment. PostgreSQL, Redis and an S3-compatible object store, the three
+# services ADR 0001 names. Ports bind to 127.0.0.1 only; the credentials are local placeholders, never
+# used anywhere else. Start with `pnpm local:up`, then `pnpm local:setup` (see infra/local/README.md).
+name: mercado-atlas
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: mercado
+      # The owner role: it runs migrations and the seed, and owns every table (ADR 0003).
+      POSTGRES_USER: mercado_owner
+      POSTGRES_PASSWORD: mercado_owner
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./infra/local/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U mercado_owner -d mercado]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    command: [redis-server, --save, '', --appendonly, 'no']
+    ports:
+      - 127.0.0.1:6379:6379
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # SeaweedFS in single-process mode stands in for S3 (private buckets, signed URLs). MinIO no longer
+  # publishes images on Docker Hub.
+  objects:
+    image: chrislusf/seaweedfs:4.57
+    command:
+      - mini
+      - -dir=/data
+      - -bucket=mercado-uploads
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -admin.ui=false
+      - -webdav=false
+      - -mq.broker=false
+    ports:
+      - 127.0.0.1:8333:8333
+    volumes:
+      - objects:/data
+      - ./infra/local/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: [CMD-SHELL, wget -q -O /dev/null http://127.0.0.1:8333/healthz]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
+  objects:

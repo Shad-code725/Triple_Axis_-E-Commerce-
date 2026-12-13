@@ -13,7 +13,11 @@
     "dev": "turbo run dev",
     "db:check": "pnpm --filter @mercado-atlas/db test",
     "audit": "pnpm audit --audit-level high",
-    "db:seed": "pnpm --filter @mercado-atlas/db seed"
+    "db:seed": "pnpm --filter @mercado-atlas/db seed",
+    "local:up": "docker compose up -d --wait",
+    "local:setup": "pnpm --filter @mercado-atlas/db setup:local",
+    "local:down": "docker compose down",
+    "local:reset": "docker compose down --volumes && docker compose up -d --wait"
   },
   "devDependencies": {
     "@mercado-atlas/lint": "workspace:*",

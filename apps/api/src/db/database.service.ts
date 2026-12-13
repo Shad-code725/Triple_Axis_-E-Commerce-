@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
 import { ApiError } from '../common/errors';
 import { type DbRole, requestContext } from '../common/request-context';
@@ -7,12 +7,16 @@ export const DB_POOL = Symbol('DB_POOL');
 
 // The login role behind DATABASE_URL owns no data. It must be a member of app_public, app_user and
 // app_service (ADR 0003) so each transaction can SET LOCAL ROLE to the one the access rule chose.
+// An idle connection that the server closes (restart, failover) makes the pool emit 'error'. Without a
+// listener Node ends the process; with one the pool drops that connection and /readyz reports the outage.
 export function poolFromEnv(): Pool {
-  return new Pool({
+  const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: Number(process.env.DATABASE_POOL_MAX ?? 10),
     application_name: 'mercado-atlas-api',
   });
+  pool.on('error', (e: Error) => new Logger('Database').warn(`idle connection lost: ${e.message}`));
+  return pool;
 }
 
 export interface TransactionSettings {
