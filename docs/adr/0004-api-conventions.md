@@ -18,7 +18,7 @@ DB spec section 10 fixes most API conventions: problem+json errors with stable c
 
 ## Rules that follow
 
-- **Fail closed.** Every route declares one access rule: `@Public`, `@SignedIn`, `@Member(roles, { verified })` or `@Staff(roles)`. A route with no rule answers 403 and logs a defect.
+- **Fail closed.** Every route declares one access rule: `@Public`, `@SignedIn`, `@Member(roles, { verified })` or `@Staff(roles)`. Auth routes that need no session use `@PublicAuth` (ADR 0007). A route with no rule answers 403 and logs a defect.
 - **Organisation context.** `X-Organisation-Id` is required on member routes (`organisation_required` if missing) and optional on public and signed-in routes. Wherever it is sent, it must name an active membership of the caller (`forbidden` if not). A member rule with `verified: true` answers `verification_required` until the organisation is verified.
 - **One transaction per request.** A database transaction wraps the handler, under the role ADR 0003 names: `app_service` for staff routes, `app_user` when signed in, `app_public` otherwise. `app.org_id`, `app.user_id` and `app.request_id` are set with `set_config(..., true)` and end with the transaction.
 - **Idempotent routes.** These are checkout, payment initiation, refunds, bids, awards and purchase orders. They require the header, which must be a uuid. Keys are scoped to the calling user. A repeat with the same body returns the stored response with `Idempotent-Replay: true`. The same key with a different body returns `idempotency_conflict`. A request that fails rolls back with its key, so the client may retry it.

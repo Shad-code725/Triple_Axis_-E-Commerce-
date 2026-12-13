@@ -220,6 +220,28 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
   await expectCount('the service role sees every order and bid',
     'SELECT 1 FROM orders.orders UNION ALL SELECT 1 FROM rfq.bids', [], 1 + 3);
 
+  // ---------------------------------------------------------------- accounts (10_accounts.sql, ADR 0007)
+  await as('app_user', null, uS);
+  await expectWorks('a user records the 18+ declaration for themself',
+    "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'age_18','2026-12',true)", [uS]);
+  await expectWorks('a user adds their own authenticator factor',
+    "INSERT INTO identity.mfa_factors (user_id, secret_cipher) VALUES ($1, '\\x01')", [uS]);
+  await expectWorks('a user adds their own recovery code',
+    "INSERT INTO identity.mfa_recovery_codes (user_id, code_hash) VALUES ($1, 'h1')", [uS]);
+  await expectRefused('a user cannot add a factor for someone else',
+    "INSERT INTO identity.mfa_factors (user_id, secret_cipher) VALUES ($1, '\\x01')", [uS2]);
+  await expectRefused('a user cannot add a recovery code for someone else',
+    "INSERT INTO identity.mfa_recovery_codes (user_id, code_hash) VALUES ($1, 'h2')", [uS2]);
+  await as('app_user', null, uS2);
+  await expectCount("a user sees no one else's factor or recovery codes",
+    'SELECT 1 FROM identity.mfa_factors UNION ALL SELECT 1 FROM identity.mfa_recovery_codes', [], 0);
+  await expectRefused("a user cannot remove someone else's factor", 'DELETE FROM identity.mfa_factors WHERE user_id = $1', [uS]);
+  await as('app_public');
+  await expectRefused('the public role cannot read factors', 'SELECT 1 FROM identity.mfa_factors');
+  await as('app_service');
+  await expectCount('sign-in (service role) sees the factor and codes',
+    'SELECT 1 FROM identity.mfa_factors UNION ALL SELECT 1 FROM identity.mfa_recovery_codes', [], 2);
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }

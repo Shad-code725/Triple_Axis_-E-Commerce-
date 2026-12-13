@@ -22,12 +22,12 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 - Stock reservations last 10 minutes; order status, bids and reservations are guarded in the database, do not bypass
 - Auctions: supplier identity hidden until award; anti-sniping (last 2 min extends by 2 min, cap 30 min, end time never moves earlier)
 - Unverified sellers cannot publish (verification lock); trust score decays
-- Role checks in the API on every request, plus RLS by organisation as a second line of defence: every route declares `@Public`, `@SignedIn`, `@Member` or `@Staff` (none means 403), and runs in one transaction under the matching database role (ADR 0004)
+- Role checks in the API on every request, plus RLS by organisation as a second line of defence: every route declares `@Public`, `@SignedIn`, `@Member` or `@Staff`, or `@PublicAuth` on auth routes only (none means 403), and runs in one transaction under the matching database role (ADR 0004)
 - Privileged actions call `AuditService.record()` in the request transaction (FR-PLT-45, ADR 0005)
 - Personal data handling follows DPPL; the AI assistants only see data the caller may see
 
 ## Repository layout
-- `db/schema/` node-pg-migrate SQL migrations in load order (01-06 the published schema, 07 RLS, 08 idempotency keys, 09 recomputable audit hashes); `db/tests/` schema, RLS and migration checks on PGlite
+- `db/schema/` node-pg-migrate SQL migrations in load order (01-06 the published schema, 07 RLS, 08 idempotency keys, 09 recomputable audit hashes, 10 accounts: 18+ consent purpose and MFA factors); `db/tests/` schema, RLS and migration checks on PGlite
 - `docs/` pointers and the sprint backlog
 - `infra/` OpenTofu: `bootstrap` (state bucket), `modules/environment` (network, PostgreSQL, Redis, S3, secrets, ECR, ECS Fargate cluster), `staging` root in af-south-1 placeholder; see `infra/README.md`
 - `compose.yaml` and `infra/local/` the local environment (API login role `mercado_api` owns nothing; `db/setup-local.mjs` migrates, grants and seeds)
@@ -40,7 +40,7 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 - Everything: `pnpm lint && pnpm turbo run build typecheck test`
 - Lint: `pnpm lint` (zero warnings allowed); dependency scan: `pnpm audit`
 - CI (GitHub Actions) on every PR and on main: lint, build, typecheck, tests, `pnpm db:check`, local environment, OpenTofu checks, `pnpm audit --audit-level high`, gitleaks
-- Schema checks: `pnpm db:check` (84 schema checks, 43 RLS checks, node-pg-migrate run on PGlite, bundle up to date, 29 seed checks)
+- Schema checks: `pnpm db:check` (91 schema checks, 52 RLS checks, node-pg-migrate run on PGlite, bundle up to date, 29 seed checks)
 - Local environment: `cp .env.example .env && pnpm local:up && pnpm local:setup` (docker compose: PostgreSQL 17, Redis, SeaweedFS for S3; see `infra/local/README.md`); `pnpm local:reset` starts empty
 - Infrastructure checks: `tofu fmt -check -recursive infra`, `tofu validate` per root, `tofu -chdir=infra/modules/environment test` (mocked AWS)
 - Demo data: `DATABASE_URL=... pnpm db:seed` on a freshly migrated database (Kigali world from `db/seed/world.mjs`, synthetic, same every run)

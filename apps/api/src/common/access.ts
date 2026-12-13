@@ -6,6 +6,7 @@ import {
   Logger,
   SetMetadata,
 } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { isUuid } from '@mercado-atlas/shared';
 import { ApiError } from './errors';
@@ -15,6 +16,7 @@ import { type MemberRole, SESSION_RESOLVER, type SessionResolver, type StaffRole
 // ADR 0004 "Fail closed": every route names exactly one rule; a route without one answers 403.
 export type AccessRule =
   | { kind: 'public' }
+  | { kind: 'public_auth' }
   | { kind: 'signed_in' }
   | { kind: 'member'; roles: readonly MemberRole[]; verified: boolean; seller: boolean }
   | { kind: 'staff'; roles: readonly StaffRole[] };
@@ -23,6 +25,11 @@ export const ACCESS_RULE = 'mercado-atlas:access';
 export const ORGANISATION_HEADER = 'X-Organisation-Id';
 
 export const Public = () => SetMetadata(ACCESS_RULE, { kind: 'public' } satisfies AccessRule);
+// Registration, one-time codes, sign-in and password reset: no session needed, and the transaction runs as
+// app_service because app_public reads no user rows (ADR 0003, ADR 0007). Only routes of the 'auth'
+// controller may use it; anywhere else the guard treats it as a defect and answers 403.
+export const PublicAuth = () => SetMetadata(ACCESS_RULE, { kind: 'public_auth' } satisfies AccessRule);
+export const PUBLIC_AUTH_CONTROLLER = 'auth';
 export const SignedIn = () => SetMetadata(ACCESS_RULE, { kind: 'signed_in' } satisfies AccessRule);
 export const Member = (roles: readonly MemberRole[], options: { verified?: boolean; seller?: boolean } = {}) =>
   SetMetadata(ACCESS_RULE, {
@@ -53,6 +60,11 @@ export class AccessGuard implements CanActivate {
       throw new ApiError('forbidden');
     }
 
+    if (rule.kind === 'public_auth' && Reflect.getMetadata(PATH_METADATA, context.getClass()) !== PUBLIC_AUTH_CONTROLLER) {
+      this.logger.error(`defect: ${context.getClass().name}.${context.getHandler().name} uses @PublicAuth outside the auth controller`);
+      throw new ApiError('forbidden');
+    }
+
     const principal = (await this.sessions.resolve(req)) ?? undefined;
     if (principal !== undefined) req.principal = principal;
 
@@ -62,13 +74,16 @@ export class AccessGuard implements CanActivate {
       orgHeader === undefined
         ? undefined
         : principal?.memberships.find((m) => isUuid(orgHeader) && m.orgId === orgHeader.toLowerCase());
-    if (orgHeader !== undefined && rule.kind !== 'public' && principal === undefined) throw new ApiError('unauthenticated');
+    if (orgHeader !== undefined && rule.kind !== 'public' && rule.kind !== 'public_auth' && principal === undefined) throw new ApiError('unauthenticated');
     if (orgHeader !== undefined && membership === undefined) throw new ApiError('forbidden', `${ORGANISATION_HEADER} does not name one of your organisations.`);
     if (membership !== undefined) req.orgId = membership.orgId;
 
     switch (rule.kind) {
       case 'public':
         req.dbRole = principal === undefined ? 'app_public' : 'app_user';
+        return true;
+      case 'public_auth':
+        req.dbRole = 'app_service';
         return true;
       case 'signed_in':
         if (principal === undefined) throw new ApiError('unauthenticated');

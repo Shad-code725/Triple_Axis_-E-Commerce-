@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { currentDb } from '../db/database.service';
 import { createTestApp, TEST_USER_HEADER } from '../testing/test-app';
 import { startTestDb, type TestDb } from '../testing/test-db';
-import { Member, Public, SignedIn, Staff } from './access';
+import { Member, Public, PublicAuth, SignedIn, Staff } from './access';
 import { ApiError } from './errors';
 import { Idempotent } from './idempotency';
 import { parseListQuery } from './pagination';
@@ -46,6 +46,7 @@ let failuresLeft = 0;
 @Controller('test')
 class ConventionsController {
   @Get('public') @Public() publicRoute() { return settings(); }
+  @Get('auth-elsewhere') @PublicAuth() authElsewhere() { return settings(); }
   @Get('unruled') unruled() { return { leaked: true }; }
   @Get('signed-in') @SignedIn() signedIn() { return settings(); }
   @Get('owners') @Member(['owner']) owners() { return settings(); }
@@ -98,6 +99,11 @@ class ConventionsController {
   }
 }
 
+@Controller('auth')
+class AuthLikeController {
+  @Get('probe') @PublicAuth() probe() { return settings(); }
+}
+
 let testDb: TestDb;
 let app: INestApplication;
 const http = () => request(app.getHttpServer());
@@ -112,7 +118,7 @@ beforeAll(async () => {
       ('${SELLER_ORG}', 'business', true, 'starter', 'Kigali Hardware Ltd', 'verified'),
       ('${BUYER_ORG}', 'business', false, NULL, 'Nyamirambo Shop', 'unverified');
   `);
-  app = await createTestApp({ pool: testDb.pool(), principals, controllers: [ConventionsController] });
+  app = await createTestApp({ pool: testDb.pool(), principals, controllers: [ConventionsController, AuthLikeController] });
 });
 
 afterAll(async () => {
@@ -227,6 +233,15 @@ describe('access rules', () => {
   it('runs staff routes as app_service and refuses everyone else', async () => {
     expect((await as('alice', 'staff').expect(403)).body.code).toBe('forbidden');
     expect((await as('sam', 'staff').expect(200)).body).toMatchObject({ role: 'app_service', user_id: SAM });
+  });
+
+  it('runs auth routes as app_service without a session (ADR 0007)', async () => {
+    expect((await http().get('/api/v1/auth/probe').expect(200)).body).toMatchObject({ role: 'app_service', user_id: '', org_id: '' });
+  });
+
+  it('refuses @PublicAuth outside the auth controller', async () => {
+    expect((await as(null, 'auth-elsewhere').expect(403)).body.code).toBe('forbidden');
+    expect((await as('sam', 'auth-elsewhere').expect(403)).body.code).toBe('forbidden');
   });
 
   it('refuses an organisation header from an anonymous caller', async () => {

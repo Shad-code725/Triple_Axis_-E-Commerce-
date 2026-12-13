@@ -196,6 +196,14 @@ async function expectValue(db, name, sql, params, check) {
   await expectOk(db, 'outbox event written', "INSERT INTO platform.outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('order',$1,'order.paid','{}')", [ord.id]);
   await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 7);
 
+  // ---- accounts (10_accounts.sql, ADR 0007)
+  await expectOk(db, 'the 18+ declaration is a consent purpose', "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'age_18','2026-12',true)", [officerU]);
+  await expectError(db, 'an unknown consent purpose is refused', "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'birth_date','2026-12',true)", [officerU], /consents_purpose_check/);
+  await expectOk(db, 'an authenticator factor is stored encrypted', "INSERT INTO identity.mfa_factors (user_id, secret_cipher) VALUES ($1, '\\x0102')", [officerU]);
+  await expectError(db, 'one authenticator factor per user', "INSERT INTO identity.mfa_factors (user_id, secret_cipher) VALUES ($1, '\\x03')", [officerU], /duplicate key/);
+  await expectError(db, 'only TOTP factors', "INSERT INTO identity.mfa_factors (user_id, kind, secret_cipher) VALUES ($1, 'sms', '\\x03')", [entU], /check constraint/);
+  await expectError(db, 'a recovery code is stored once per user', "INSERT INTO identity.mfa_recovery_codes (user_id, code_hash) VALUES ($1,'h'), ($1,'h')", [officerU], /duplicate key/);
+
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).
   await q("INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'Other seller item')", [supplier2, cat]);
