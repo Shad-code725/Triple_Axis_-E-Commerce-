@@ -68,6 +68,30 @@ jobs:
       - if: failure()
         run: docker compose logs --no-color
 
+  infra:
+    name: Infrastructure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      # Sprint 1 task 8: no AWS account yet, so nothing is planned or applied. Format, validate every
+      # root, and run the module's tests against a mocked AWS provider.
+      - name: Format
+        run: tofu fmt -check -recursive -diff infra
+      - name: Validate
+        run: |
+          for dir in infra/bootstrap infra/staging infra/modules/environment; do
+            echo "::group::$dir"
+            tofu -chdir="$dir" init -backend=false -input=false
+            tofu -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+      - name: Module tests (mocked AWS)
+        run: tofu -chdir=infra/modules/environment test
+
   dependencies:
     name: Dependency scan
     runs-on: ubuntu-latest

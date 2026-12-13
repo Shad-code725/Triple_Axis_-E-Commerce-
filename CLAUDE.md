@@ -29,18 +29,20 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 ## Repository layout
 - `db/schema/` node-pg-migrate SQL migrations in load order (01-06 the published schema, 07 RLS, 08 idempotency keys, 09 recomputable audit hashes); `db/tests/` schema, RLS and migration checks on PGlite
 - `docs/` pointers and the sprint backlog
+- `infra/` OpenTofu: `bootstrap` (state bucket), `modules/environment` (network, PostgreSQL, Redis, S3, secrets, ECR, ECS Fargate cluster), `staging` root in af-south-1 placeholder; see `infra/README.md`
 - `compose.yaml` and `infra/local/` the local environment (API login role `mercado_api` owns nothing; `db/setup-local.mjs` migrates, grants and seeds)
 - `tooling/lint` the shared ESLint config (pins TypeScript 6.0 for typescript-eslint only); `.github/workflows/ci.yml` CI
 - `apps/web` (Next.js, route groups per side), `apps/api` (NestJS core API; `src/common` conventions, `src/db` per-request transaction, `src/audit` audit log), `packages/shared` (money, ids, time)
-- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder), 0003 row-level security (roles app_user, app_public, app_service), 0004 API conventions (problem+json, cursors, request IDs, Idempotency-Key, fail-closed access rules), 0005 audit log (recomputable hash chain; `AuditService.record()` for privileged actions)
+- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder), 0003 row-level security (roles app_user, app_public, app_service), 0004 API conventions (problem+json, cursors, request IDs, Idempotency-Key, fail-closed access rules), 0005 audit log (recomputable hash chain; `AuditService.record()` for privileged actions), 0006 staging infrastructure (ECS Fargate, foundation only, CI validates without an AWS account)
 
 ## Commands
 - Install: `pnpm install` (pnpm workspaces; Node 22+)
 - Everything: `pnpm lint && pnpm turbo run build typecheck test`
 - Lint: `pnpm lint` (zero warnings allowed); dependency scan: `pnpm audit`
-- CI (GitHub Actions) on every PR and on main: lint, build, typecheck, tests, `pnpm db:check`, `pnpm audit --audit-level high`, gitleaks
+- CI (GitHub Actions) on every PR and on main: lint, build, typecheck, tests, `pnpm db:check`, local environment, OpenTofu checks, `pnpm audit --audit-level high`, gitleaks
 - Schema checks: `pnpm db:check` (84 schema checks, 43 RLS checks, node-pg-migrate run on PGlite, bundle up to date, 29 seed checks)
 - Local environment: `cp .env.example .env && pnpm local:up && pnpm local:setup` (docker compose: PostgreSQL 17, Redis, SeaweedFS for S3; see `infra/local/README.md`); `pnpm local:reset` starts empty
+- Infrastructure checks: `tofu fmt -check -recursive infra`, `tofu validate` per root, `tofu -chdir=infra/modules/environment test` (mocked AWS)
 - Demo data: `DATABASE_URL=... pnpm db:seed` on a freshly migrated database (Kigali world from `db/seed/world.mjs`, synthetic, same every run)
 - New migration: next numbered file in `db/schema/`, enable RLS and add policies for any new table (ADR 0003), then `pnpm --filter @mercado-atlas/db bundle`
 - TypeScript is 7.x: `@types/*` load only when named in `types` (set to node in `tsconfig.base.json`)

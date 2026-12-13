@@ -7,3 +7,10 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# OpenTofu
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/**/backend.hcl
