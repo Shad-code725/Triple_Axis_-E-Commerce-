@@ -47,6 +47,17 @@ variables {
 run "network_tiers" {
   command = apply # mocked: nothing reaches AWS, but resource ids get values
 
+  # Mocked ids are arbitrary and can repeat, so the route tables get known ids to compare.
+  override_resource {
+    target = aws_route_table.data
+    values = { id = "rtb-data" }
+  }
+
+  override_resource {
+    target = aws_route_table.app
+    values = { id = "rtb-app" }
+  }
+
   assert {
     condition     = length(aws_subnet.public) == 2 && length(aws_subnet.app) == 2 && length(aws_subnet.data) == 2
     error_message = "Each of the two zones needs a public, an app and a data subnet."
@@ -58,8 +69,13 @@ run "network_tiers" {
   }
 
   assert {
-    condition     = length(setintersection(toset(aws_route_table_association.data[*].route_table_id), toset(aws_route.app_nat[*].route_table_id))) == 0
-    error_message = "Data subnets must have no route out."
+    condition     = alltrue([for a in aws_route_table_association.data : a.route_table_id == "rtb-data"])
+    error_message = "Data subnets must use the data route table."
+  }
+
+  assert {
+    condition     = alltrue([for r in aws_route.app_nat : r.route_table_id == "rtb-app"])
+    error_message = "Data subnets must have no route out: NAT routes belong to the app route tables only."
   }
 }
 
