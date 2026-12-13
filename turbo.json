@@ -16,6 +16,12 @@
         "^build"
       ]
     },
+    "@mercado-atlas/web#typecheck": {
+      "dependsOn": [
+        "^build",
+        "@mercado-atlas/web#build"
+      ]
+    },
     "test": {
       "dependsOn": [
         "^build"
