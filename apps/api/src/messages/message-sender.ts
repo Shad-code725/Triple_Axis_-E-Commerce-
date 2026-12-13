@@ -10,7 +10,7 @@ export interface OutgoingMessage {
   to: string;
   template: MessageTemplate;
   params: Record<string, string>;
-  locale: 'en' | 'rw';
+  locale: 'en' | 'rw' | 'fr';
 }
 
 export interface MessageSender {

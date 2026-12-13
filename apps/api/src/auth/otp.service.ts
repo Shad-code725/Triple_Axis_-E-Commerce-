@@ -36,15 +36,21 @@ export class OtpService {
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
   ) {}
 
-  // Sends a fresh code, or throws rate_limited with Retry-After. The limits count every purpose together,
-  // so a phone number cannot be flooded by alternating them.
-  async issue(purpose: OtpPurpose, target: OtpTarget, locale: 'en' | 'rw' = 'en'): Promise<void> {
+  // Counts a send against the address's limits, or throws rate_limited with Retry-After. The limits count
+  // every purpose together, so a phone number cannot be flooded by alternating them. Routes call it on
+  // their own when they decide not to send, so a refusal looks the same for known and unknown addresses.
+  async throttle(target: OtpTarget): Promise<void> {
     const to = address(target);
     const minute = await this.redis.incr(`otp-sends:minute:${to}`, 60_000);
     if (minute.count > this.config.otpPerMinute) throw rateLimited(minute.ttlMs, 'Wait before asking for another code.');
     const hour = await this.redis.incr(`otp-sends:hour:${to}`, 3_600_000);
     if (hour.count > this.config.otpPerHour) throw rateLimited(hour.ttlMs, 'Too many codes for this address. Try again later.');
+  }
 
+  // Sends a fresh code, or throws rate_limited with Retry-After.
+  async issue(purpose: OtpPurpose, target: OtpTarget, locale: 'en' | 'rw' | 'fr' = 'en'): Promise<void> {
+    await this.throttle(target);
+    const to = address(target);
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const salt = randomBytes(16).toString('base64url');
     const stored: StoredCode = { salt, hash: digest(salt, code), attempts: 0, expiresAt: Date.now() + this.config.otpTtlMs };

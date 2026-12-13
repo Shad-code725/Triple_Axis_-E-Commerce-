@@ -6,6 +6,12 @@ const positive = (env: NodeJS.ProcessEnv, name: string, fallback: number): numbe
   return value;
 };
 
+const version = (env: NodeJS.ProcessEnv, name: string): string => {
+  const value = env[name] === undefined || env[name] === '' ? 'draft' : env[name];
+  if (!/^[\w.-]{1,40}$/.test(value)) throw new Error(`${name} must be 1 to 40 letters, digits, dots, dashes or underscores`);
+  return value;
+};
+
 export interface AuthConfig {
   otpTtlMs: number;
   otpMaxAttempts: number;
@@ -13,6 +19,10 @@ export interface AuthConfig {
   otpPerHour: number;
   passwordMaxFailures: number;
   passwordLockoutMs: number;
+  // The terms and privacy notice versions a sign-up must accept (NFR-CMP-01). The texts await counsel
+  // (NFR-CMP-02); until then the versions are drafts.
+  termsVersion: string;
+  privacyVersion: string;
 }
 
 export function authConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AuthConfig {
@@ -23,6 +33,8 @@ export function authConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AuthCon
     otpPerHour: positive(env, 'OTP_SENDS_PER_HOUR', 5),
     passwordMaxFailures: positive(env, 'PASSWORD_MAX_FAILURES', 5),
     passwordLockoutMs: positive(env, 'PASSWORD_LOCKOUT_MINUTES', 15) * 60_000,
+    termsVersion: version(env, 'TERMS_VERSION'),
+    privacyVersion: version(env, 'PRIVACY_VERSION'),
   };
 }
 
