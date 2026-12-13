@@ -33,7 +33,7 @@ Test case IDs (TC-<area>-nn, SC-PAY/AUC/STK-nn) come from the Test Plan. Referen
 - `compose.yaml` and `infra/local/` the local environment (API login role `mercado_api` owns nothing; `db/setup-local.mjs` migrates, grants and seeds)
 - `tooling/lint` the shared ESLint config (pins TypeScript 6.0 for typescript-eslint only); `.github/workflows/ci.yml` CI
 - `apps/web` (Next.js, route groups per side), `apps/api` (NestJS core API; `src/common` conventions, `src/db` per-request transaction, `src/audit` audit log), `packages/shared` (money, ids, time)
-- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder), 0003 row-level security (roles app_user, app_public, app_service), 0004 API conventions (problem+json, cursors, request IDs, Idempotency-Key, fail-closed access rules), 0005 audit log (recomputable hash chain; `AuditService.record()` for privileged actions), 0006 staging infrastructure (ECS Fargate, foundation only, CI validates without an AWS account)
+- `docs/adr/` decisions: 0001 stack (D1 accepted), 0002 tooling (pnpm + Turborepo, node-pg-migrate, OpenTofu, AWS af-south-1 placeholder), 0003 row-level security (roles app_user, app_public, app_service), 0004 API conventions (problem+json, cursors, request IDs, Idempotency-Key, fail-closed access rules), 0005 audit log (recomputable hash chain; `AuditService.record()` for privileged actions), 0006 staging infrastructure (ECS Fargate, foundation only, CI validates without an AWS account), 0007 accounts and sign-in (password plus OTP, organisation at sign-up, 18+ declaration, TOTP; backlog in `docs/SPRINT-2.md`)
 
 ## Commands
 - Install: `pnpm install` (pnpm workspaces; Node 22+)
