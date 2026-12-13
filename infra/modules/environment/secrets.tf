@@ -19,6 +19,14 @@ resource "aws_secretsmanager_secret" "api_database" {
   kms_key_id  = aws_kms_key.main.arn
 }
 
+# The key that encrypts authenticator-app secrets (NFR-SEC-03, ADR 0007): 32 random bytes, base64, read by
+# the API as MFA_ENCRYPTION_KEY. Set by hand (openssl rand -base64 32), so it is never in OpenTofu state.
+resource "aws_secretsmanager_secret" "mfa_key" {
+  name        = "${local.name}/mfa-key"
+  description = "AES-256 key for authenticator secrets in ${local.name}. Set by hand; rotating it needs MFA_KEY_VERSION raised."
+  kms_key_id  = aws_kms_key.main.arn
+}
+
 # The payments service keeps its own credentials (Architecture 1 and 5.1). Sandbox only outside
 # production (Architecture 8.1).
 resource "aws_secretsmanager_secret" "momo" {

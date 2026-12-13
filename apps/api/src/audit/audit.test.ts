@@ -18,7 +18,7 @@ const THING = '77777777-7777-4777-8777-777777777777';
 
 const principals: Record<string, Principal> = {
   alice: { userId: ALICE, memberships: [{ orgId: ORG, role: 'owner', orgVerified: true, orgIsSeller: true }], staffRoles: [] },
-  sam: { userId: SAM, memberships: [], staffRoles: ['admin'] },
+  sam: { userId: SAM, memberships: [], staffRoles: ['admin'], secondFactor: true },
   sue: { userId: SUE, memberships: [], staffRoles: ['support_agent'] },
 };
 

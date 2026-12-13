@@ -9,7 +9,10 @@ import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
 import { RateLimit } from '../rate-limit/rate-limit';
 import { SessionService } from '../sessions/session.service';
+import { MfaService } from '../mfa/mfa.service';
+import { MfaTickets } from '../mfa/mfa-tickets';
 import { OtpService } from './otp.service';
+import { PasswordAttempts } from './password-attempts.service';
 import { RegistrationService } from './registration.service';
 import { type Identifier, SignInService } from './sign-in.service';
 
@@ -50,6 +53,19 @@ const ResetBody = z
 
 const OtpRequestBody = z.object({ phone }).strict();
 const OtpVerifyBody = z.object({ phone, code: z.string().max(12) }).strict();
+// The second step of sign-in: a code from the authenticator app, or one recovery code.
+const SecondFactorBody = z
+  .object({ ticket: z.string().max(100), code: z.string().trim().max(12).optional(), recovery_code: z.string().max(40).optional() })
+  .strict()
+  .superRefine((b, ctx) => {
+    if ((b.code === undefined) === (b.recovery_code === undefined)) ctx.addIssue({ code: 'custom', path: ['code'], message: 'Give either the code from your app or a recovery code.' });
+  });
+const SetupBody = z.object({ ticket: z.string().max(100) }).strict();
+const SetupConfirmBody = z.object({ ticket: z.string().max(100), code: z.string().trim().max(12) }).strict();
+
+const TICKET_GONE = () => new ApiError('unauthenticated', 'This sign-in has expired or had too many wrong codes. Sign in again.');
+const WRONG_CODE = () => new ApiError('unauthenticated', 'The code is wrong.');
+
 const LogoutBody = z.object({ everywhere: z.boolean().optional() }).strict();
 
 // The auth routes of DB spec 11.1.
@@ -61,7 +77,16 @@ export class AuthController {
     private readonly registration: RegistrationService,
     private readonly otp: OtpService,
     private readonly signIn: SignInService,
+    private readonly mfa: MfaService,
+    private readonly tickets: MfaTickets,
+    private readonly attempts: PasswordAttempts,
   ) {}
+
+  private async startSession(res: Response, userId: string, secondFactor: boolean) {
+    const session = await this.sessions.create(userId, secondFactor);
+    this.sessions.setCookie(res, session);
+    return { user_id: userId, csrf_token: session.csrfToken, expires_at: session.expiresAt.toISOString() };
+  }
 
   // Starts a session (DB spec 11.1). Returns the CSRF token the client sends with every change. A
   // session already on the request is ended first, so a planted cookie cannot be carried into an account.
@@ -69,9 +94,58 @@ export class AuthController {
   async login(@Req() req: ApiRequest, @Res({ passthrough: true }) res: Response, @Body(new ZodBodyPipe(LoginBody)) b: z.infer<typeof LoginBody>) {
     const account = await this.signIn.check(identifier(b), b.password);
     if (req.authSession !== undefined) await this.sessions.end(req.authSession.id, req.authSession.userId);
-    const session = await this.sessions.create(account.id);
-    this.sessions.setCookie(res, session);
-    return { user_id: account.id, csrf_token: session.csrfToken, expires_at: session.expiresAt.toISOString() };
+    // NFR-SEC-03 (ADR 0007): with an authenticator, the password only earns a ticket for the second step.
+    // An admin without one gets no session at all, only a ticket that can set one up.
+    const factor = await this.mfa.status(account.id);
+    if (factor.enabled || factor.required) {
+      const purpose = factor.enabled ? 'verify' : 'setup';
+      const t = await this.tickets.issue(account.id, purpose);
+      return { second_factor: factor.enabled ? 'required' : 'setup_required', ticket: t.ticket, ticket_expires_at: t.expiresAt.toISOString() };
+    }
+    return this.startSession(res, account.id, false);
+  }
+
+  // Second step of sign-in: a code from the authenticator app or one recovery code. Wrong codes count
+  // towards the account's lockout and void the ticket after the last allowed one.
+  @Post('mfa/verify') @PublicAuth() @HttpCode(200)
+  async verifySecondFactor(@Res({ passthrough: true }) res: Response, @Body(new ZodBodyPipe(SecondFactorBody)) b: z.infer<typeof SecondFactorBody>) {
+    const t = await this.tickets.find(b.ticket, 'verify');
+    if (t === null) throw TICKET_GONE();
+    await this.attempts.assertOpen(t.userId);
+    if (!(await this.mfa.proves(t.userId, b))) {
+      await this.tickets.failed(t);
+      await this.attempts.failed(t.userId);
+      throw WRONG_CODE();
+    }
+    if (!(await this.tickets.consume(t))) throw TICKET_GONE();
+    await this.attempts.succeeded(t.userId);
+    return this.startSession(res, t.userId, true);
+  }
+
+  // An admin with no authenticator: a new secret to add to the app. Can be asked again for a new one.
+  @Post('mfa/setup') @PublicAuth() @HttpCode(200)
+  async setupSecondFactor(@Body(new ZodBodyPipe(SetupBody)) b: z.infer<typeof SetupBody>) {
+    const t = await this.tickets.find(b.ticket, 'setup');
+    if (t === null) throw TICKET_GONE();
+    return this.mfa.begin(t.userId);
+  }
+
+  // The first code from the app confirms the authenticator and finishes the sign-in. The recovery codes
+  // are in the answer, once.
+  @Post('mfa/setup/confirm') @PublicAuth() @HttpCode(200)
+  async confirmSecondFactor(@Res({ passthrough: true }) res: Response, @Body(new ZodBodyPipe(SetupConfirmBody)) b: z.infer<typeof SetupConfirmBody>) {
+    const t = await this.tickets.find(b.ticket, 'setup');
+    if (t === null) throw TICKET_GONE();
+    await this.attempts.assertOpen(t.userId);
+    const codes = await this.mfa.confirm(t.userId, b.code);
+    if (codes === null) {
+      await this.tickets.failed(t);
+      await this.attempts.failed(t.userId);
+      throw WRONG_CODE();
+    }
+    if (!(await this.tickets.consume(t))) throw TICKET_GONE();
+    await this.attempts.succeeded(t.userId);
+    return { ...(await this.startSession(res, t.userId, true)), recovery_codes: codes };
   }
 
   // FR-PLT-03. Sends a reset code by SMS to a phone, or by email to an email address. Answers 202 whether

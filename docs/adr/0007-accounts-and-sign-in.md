@@ -22,6 +22,7 @@ The documents leave four points open or in tension:
 | Account type | Registration for a business buyer, enterprise or seller also creates the organisation, unverified, with the user as owner. A shopper gets no organisation |
 | Age | A required "I am 18 or older" declaration, stored as a versioned consent row with purpose `age_18`. No birth date is kept |
 | Second factor | Authenticator app (TOTP, RFC 6238) with single-use recovery codes. Required for admins, offered to owners of seller and enterprise organisations |
+| An admin's first authenticator | The right password gives no session, only a setup-only ticket. Setting up the authenticator and entering its first code finishes the sign-in. No admin session ever exists without a second factor |
 | Adding members | The owner invites an existing account by phone or email with a role. The membership stays `invited`, and gives no access, until that person accepts it. Nobody joins an organisation without agreeing |
 
 How it works:
@@ -43,6 +44,16 @@ How it works:
   - Roles must fit the organisation (`identity.role_fits`, a trigger in migration 12): a seller holds owner, manager, stock_clerk, finance, buyer and accountant (DB spec section 11 names the first four as seller roles; a seller is a business, so it may buy); a buying business holds owner, buyer and accountant (FR-B2B-11); an enterprise holds owner, requester, approver, procurement_officer and finance_viewer.
   - Row-level security now backs the Caller column: only an active owner may insert or change memberships, and only an owner or manager may change the organisation's profile.
   - Organisation creation, profile changes, invitations, answers, role and limit changes and removals are audited (FR-PLT-45).
+- **Second factor:** these routes are not in the spec's catalogue and are listed in `docs/api/additions.json`.
+  - With a confirmed authenticator, `POST /auth/login` sets no cookie and answers `{"second_factor": "required", "ticket", "ticket_expires_at"}`. `POST /auth/mfa/verify` takes the ticket and either a code from the app or one recovery code, and starts the session.
+  - An admin without an authenticator gets `"second_factor": "setup_required"` instead, with a ticket that works only on `POST /auth/mfa/setup` (a new secret and an `otpauth://` link for a QR code) and `POST /auth/mfa/setup/confirm` (the first code). Confirming starts the session and returns the recovery codes. This is TC-NFR-SEC-03's "sign-in as an admin without a second factor is refused": the password alone never gives an admin a session.
+  - Tickets live in Redis for 10 minutes, are used once, and allow 5 wrong codes. Every wrong code also counts towards the account's password lockout, so guessing ends in a 429 with `Retry-After`.
+  - Codes follow RFC 6238 (SHA-1, 6 digits, 30 seconds), with one step of clock drift either way. The last accepted step is stored, so a code cannot be used twice.
+  - A session records whether it passed a second factor. Staff routes refuse an admin whose session did not, for instance one signed in before the admin role was granted.
+  - Signed-in users manage their own authenticator under `/me/mfa`: status, setup, confirm (which also marks the current session), new recovery codes (with a code from the app), and turning it off (with a code; refused for admins). Wrong codes there count towards the same lockout.
+  - Recovery codes: 10, each 10 characters without look-alike letters, shown once and stored as SHA-256 hashes salted with the user id. Using one is audited.
+  - Secrets are encrypted with AES-256-GCM under `MFA_ENCRYPTION_KEY` (the `mfa-key` secret, ADR 0006), with the user id as associated data. `MFA_KEY_VERSION` is stored with each row. Outside production a fixed development key is used; production refuses to start without a key.
+  - Turning an authenticator on or off, replacing recovery codes and using one are audited (FR-PLT-45).
 - **Database access before sign-in:** as ADR 0003 already states, the unauthenticated auth routes (register, codes, sign-in, reset) run as `app_service`, because `app_public` reads no user rows. They declare a fifth access marker, `@PublicAuth`, which needs no session and selects `app_service`. Only the auth module uses it, and a test keeps it off every other route.
 - **One-time codes** are 6 digits from a secure random source, stored in Redis as a salted SHA-256 hash, single use, with an expiry and a limit on wrong guesses. A new code replaces the previous one for the same purpose and address. The send limits count every purpose together for one phone or email.
 - **Wrong passwords** are counted per account. Reaching the limit locks sign-in for the lockout period, whatever password is sent; a successful sign-in clears the count and a password reset lifts the lock.
@@ -68,4 +79,6 @@ Starting values, all configuration (the API spec leaves limits to load testing):
 - The privacy notice (NFR-CMP-02) needs approved English and Kinyarwanda text. Until counsel provides it, the web app ships a versioned English placeholder and no Kinyarwanda version, and the gap is reported in the sprint demo.
 - The route matrix (TC-PLT-04) reads the spec's catalogue from `docs/api/endpoints.json` and the added routes from `docs/api/additions.json`. Every route the API serves must be in one of them with an access rule equal to its Caller column, and is called as every member and staff role.
 - Changing an organisation's legal name after it is verified is allowed, as the spec lists it among the profile fields. Whether that should send the organisation back to verification is an open question for the verification work (FR-PLT-07).
-- TOTP secrets are stored encrypted, with the key in the secret store (the `mfa` key joins the secrets in ADR 0006).
+- TOTP secrets are stored encrypted, with the key in the secret store (`mfa-key` in the environment module, ADR 0006). Rotating the key means raising `MFA_KEY_VERSION` and re-encrypting the rows; the API holds one key, so that is a one-off job, not built yet.
+- An admin's first authenticator is set up on the strength of the password alone. Anyone holding a new admin's password before they enrol could enrol their own app. The enrolment is audited (`mfa.enabled`), and admin roles are granted by hand, so grant the role only when the person is ready to sign in.
+- Someone who loses both the app and the recovery codes cannot sign in again on their own. Restoring access is a support process with identity checks, outside this sprint.

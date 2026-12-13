@@ -89,6 +89,7 @@ data "aws_iam_policy_document" "task_execution_secrets" {
       aws_secretsmanager_secret.redis_auth.arn,
       aws_secretsmanager_secret.api_database.arn,
       aws_secretsmanager_secret.momo.arn,
+      aws_secretsmanager_secret.mfa_key.arn,
     ]
   }
   statement {

@@ -109,6 +109,10 @@ export class AccessGuard implements CanActivate {
       case 'staff':
         if (principal === undefined) throw new ApiError('unauthenticated');
         if (!principal.staffRoles.some((r) => rule.roles.includes(r))) throw new ApiError('forbidden');
+        // NFR-SEC-03: an admin acts only from a session that passed a second factor (ADR 0007).
+        if (principal.staffRoles.includes('admin') && principal.secondFactor !== true) {
+          throw new ApiError('forbidden', 'Sign in again with your authenticator app to use staff tools.');
+        }
         req.dbRole = 'app_service';
         return;
     }

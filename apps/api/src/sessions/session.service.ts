@@ -19,6 +19,9 @@ export interface StoredSession {
   lastSeenAt: number;
   // Set once the session acts for an organisation or as staff; from then on the idle limit applies.
   console: boolean;
+  // True when the sign-in passed a second factor, or the user confirmed an authenticator in this session.
+  // Admin routes need it (NFR-SEC-03). Absent on sessions from before it existed, which counts as false.
+  secondFactor?: boolean;
 }
 
 export interface FoundSession extends StoredSession {
@@ -42,7 +45,7 @@ export class SessionService {
     @Inject(SESSION_CONFIG) private readonly config: SessionConfig,
   ) {}
 
-  async create(userId: string): Promise<NewSession> {
+  async create(userId: string, secondFactor = false): Promise<NewSession> {
     const token = randomBytes(32).toString('base64url');
     const now = Date.now();
     const session: StoredSession = {
@@ -52,6 +55,7 @@ export class SessionService {
       expiresAt: now + this.config.lifetimeMs,
       lastSeenAt: now,
       console: false,
+      secondFactor,
     };
     const id = hash(token);
     await this.redis.set(sessionKey(id), JSON.stringify(session), this.config.lifetimeMs);
@@ -81,6 +85,11 @@ export class SessionService {
     const now = Date.now();
     const next: StoredSession = { ...stored, lastSeenAt: now, console: stored.console || console };
     await this.redis.set(sessionKey(id), JSON.stringify(next), session.expiresAt - now);
+  }
+
+  async markSecondFactor(session: FoundSession): Promise<void> {
+    const { id, ...stored } = session;
+    await this.redis.set(sessionKey(id), JSON.stringify({ ...stored, secondFactor: true }), session.expiresAt - Date.now());
   }
 
   async end(id: string, userId: string): Promise<void> {

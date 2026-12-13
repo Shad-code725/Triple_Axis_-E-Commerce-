@@ -29,7 +29,7 @@ const principals: Record<string, Principal> = {
     ],
     staffRoles: [],
   },
-  sam: { userId: SAM, memberships: [], staffRoles: ['admin'] },
+  sam: { userId: SAM, memberships: [], staffRoles: ['admin'], secondFactor: true },
 };
 
 const settings = async () =>

@@ -33,7 +33,7 @@ export class RedisSessionResolver implements SessionResolver {
       return null;
     }
     req.authSession = session;
-    return principal;
+    return { ...principal, secondFactor: session.secondFactor === true };
   }
 
   async touch(request: Request, console: boolean): Promise<void> {

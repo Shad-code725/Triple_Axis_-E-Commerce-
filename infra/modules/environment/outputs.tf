@@ -37,6 +37,7 @@ output "secret_arns" {
     redis_auth   = aws_secretsmanager_secret.redis_auth.arn
     api_database = aws_secretsmanager_secret.api_database.arn
     momo         = aws_secretsmanager_secret.momo.arn
+    mfa_key      = aws_secretsmanager_secret.mfa_key.arn
   }
 }
 

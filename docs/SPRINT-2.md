@@ -11,7 +11,7 @@ Decisions: ADR 0007.
 4. Registration and phone verification: `/auth/register`, `/auth/otp/request`, `/auth/otp/verify`, consents and the age declaration (FR-PLT-01, 02, NFR-CMP-01, 04, 10; TC-PLT-01, 02)
 5. Sign-in and password reset: `/auth/login`, `/auth/logout`, `/auth/password/*` (FR-PLT-03; TC-PLT-03)
 6. Profile and organisations: `/me`, `/me/consents`, organisation members and roles (invite, then accept), and the route matrix (FR-PLT-04; TC-PLT-04)
-7. Multi-factor sign-in with an authenticator app and recovery codes (NFR-SEC-03)
+7. Multi-factor sign-in with an authenticator app and recovery codes; admins set theirs up with a setup-only ticket (NFR-SEC-03; TC-NFR-SEC-03)
 8. Web: sign-up, sign-in and reset screens with the privacy notice (NFR-CMP-02)
 
 ## Waiting on others

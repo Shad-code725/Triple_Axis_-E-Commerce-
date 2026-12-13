@@ -19,6 +19,8 @@ export interface Principal {
   userId: string;
   memberships: Membership[];
   staffRoles: StaffRole[];
+  // The session passed a second factor (NFR-SEC-03). Admin routes refuse a caller without it.
+  secondFactor?: boolean;
 }
 
 // Who is calling. The app uses the Redis-backed resolver in src/sessions (ADR 0007); tests may replace it

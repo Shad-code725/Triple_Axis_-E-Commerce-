@@ -21,6 +21,62 @@
       "purpose": "Decline an invitation; the membership is set to removed",
       "caller": "Signed in",
       "decision": "ADR 0007, Organisations and members"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/mfa/verify",
+      "purpose": "Second step of sign-in: a code from the authenticator app or a recovery code, with the ticket from /auth/login",
+      "caller": "Public",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/mfa/setup",
+      "purpose": "An admin with no authenticator sets one up with the setup ticket from /auth/login",
+      "caller": "Public",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/mfa/setup/confirm",
+      "purpose": "The first code confirms the admin's authenticator and finishes the sign-in",
+      "caller": "Public",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "GET",
+      "path": "/me/mfa",
+      "purpose": "Whether an authenticator is set up, recovery codes left, and whether one is required or offered",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/me/mfa/setup",
+      "purpose": "Start setting up an authenticator: a new secret and otpauth link",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/me/mfa/confirm",
+      "purpose": "Confirm the authenticator with a first code; returns recovery codes once",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/me/mfa/recovery-codes",
+      "purpose": "Replace the recovery codes, with a code from the app",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/me/mfa/disable",
+      "purpose": "Turn the authenticator off, with a code; refused for admins",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Second factor"
     }
   ]
 }

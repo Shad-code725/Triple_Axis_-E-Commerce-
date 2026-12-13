@@ -103,6 +103,7 @@ beforeAll(async () => {
       userId: id,
       memberships: memberships.map((m) => ({ orgId: m.org, role: m.role, orgVerified: false, orgIsSeller: m.seller })),
       staffRoles: staff,
+      secondFactor: true,
     };
     callers.push(caller);
   };

@@ -57,8 +57,8 @@ interface Signed {
   csrf: string;
   token: string;
 }
-const signIn = async (userId: string): Promise<Signed> => {
-  const created = await app.get(SessionService).create(userId);
+const signIn = async (userId: string, secondFactor = false): Promise<Signed> => {
+  const created = await app.get(SessionService).create(userId, secondFactor);
   return { cookie: `${SESSION_COOKIE}=${created.token}`, csrf: created.csrfToken, token: created.token };
 };
 const get = (s: Signed | null, path: string, org?: string) => {
@@ -171,8 +171,13 @@ describe('roles from the database (FR-PLT-04)', () => {
   });
 
   it('runs staff routes as app_service for staff only', async () => {
-    expect((await get(await signIn(SAM), 'test/staff').expect(200)).body.role).toBe('app_service');
-    await get(await signIn(ALICE), 'test/staff').expect(403);
+    expect((await get(await signIn(SAM, true), 'test/staff').expect(200)).body.role).toBe('app_service');
+    await get(await signIn(ALICE, true), 'test/staff').expect(403);
+  });
+
+  it('refuses an admin whose session did not pass a second factor (NFR-SEC-03)', async () => {
+    const res = await get(await signIn(SAM), 'test/staff').expect(403);
+    expect(res.body.detail).toMatch(/authenticator/);
   });
 });
 
@@ -221,7 +226,7 @@ describe('expiry (FR-PLT-05, ADR 0007)', () => {
 
   it('counts staff routes as console use', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    const sam = await signIn(SAM);
+    const sam = await signIn(SAM, true);
     await get(sam, 'test/staff').expect(200);
     later(31 * MINUTE);
     await get(sam, 'test/staff').expect(401);
