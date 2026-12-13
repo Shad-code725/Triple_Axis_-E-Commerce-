@@ -1,0 +1,26 @@
+{
+  "source": "Routes the API serves that the spec's catalogue does not list, each with the decision that added it. The route matrix test (TC-PLT-04) reads both files.",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/me/invitations",
+      "purpose": "The caller's open invitations to organisations",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Organisations and members"
+    },
+    {
+      "method": "POST",
+      "path": "/me/invitations/{membership_id}/accept",
+      "purpose": "Accept an invitation; the membership becomes active",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Organisations and members"
+    },
+    {
+      "method": "POST",
+      "path": "/me/invitations/{membership_id}/decline",
+      "purpose": "Decline an invitation; the membership is set to removed",
+      "caller": "Signed in",
+      "decision": "ADR 0007, Organisations and members"
+    }
+  ]
+}

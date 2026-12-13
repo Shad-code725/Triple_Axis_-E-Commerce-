@@ -10,6 +10,7 @@ import { TransactionInterceptor } from './db/transaction.interceptor';
 import { HealthController } from './health/health.controller';
 import { MeModule } from './me/me.module';
 import { MessagesModule } from './messages/messages.module';
+import { OrganisationsModule } from './organisations/organisations.module';
 import { RATE_LIMIT_CONFIG, RateLimitGuard, rateLimitConfigFromEnv } from './rate-limit/rate-limit';
 import { RedisModule } from './redis/redis.module';
 import { SessionModule } from './sessions/session.module';
@@ -17,7 +18,7 @@ import { SessionModule } from './sessions/session.module';
 // Domain modules (identity, catalog, orders, payments, rfq, notifications, ai gateway, admin, reporting)
 // are added here as they are built (Architecture section 3).
 @Module({
-  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule, MeModule],
+  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule, MeModule, OrganisationsModule],
   controllers: [HealthController],
   providers: [
     { provide: RATE_LIMIT_CONFIG, useFactory: () => rateLimitConfigFromEnv() },

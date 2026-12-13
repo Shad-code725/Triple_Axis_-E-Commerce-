@@ -213,6 +213,13 @@ async function expectValue(db, name, sql, params, check) {
   await q("UPDATE identity.users SET phone_e164 = '+250788009999' WHERE id = $1", [entU]);
   await expectValue(db, 'a new phone number is no longer verified', "SELECT phone_verified_at IS NULL AS v FROM identity.users WHERE id = $1", [entU], v => v.v === true);
 
+  // ---- organisations and members (12_organisations.sql)
+  await expectError(db, 'an enterprise cannot hold a seller role', "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'stock_clerk')", [entO, officerU], /does not fit/);
+  await expectError(db, 'a buying business cannot hold an enterprise role', "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'approver')", [buyerO, officerU], /does not fit/);
+  await expectError(db, 'a buying business has no manager', "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'manager')", [buyerO, officerU], /does not fit/);
+  await expectOk(db, 'a seller may hold the buying roles', "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'accountant')", [sellerO, officerU]);
+  await expectError(db, 'a role change is checked too', "UPDATE identity.memberships SET role = 'approver' WHERE organisation_id = $1 AND user_id = $2", [sellerO, officerU], /does not fit/);
+
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).
   await q("INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'Other seller item')", [supplier2, cat]);

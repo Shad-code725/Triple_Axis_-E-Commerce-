@@ -1,0 +1,707 @@
+{
+  "source": "Database Schema & API Specification, section 11 (endpoint catalogue), copied row by row. Paths are under /api/v1 except /healthz and /readyz. Caller as the spec writes it. Do not edit by hand except to follow the spec; routes the spec does not list go in additions.json.",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "purpose": "Create an account with a phone number or email and record the terms consent",
+      "caller": "Public"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/otp/request",
+      "purpose": "Send a one-time code to a phone",
+      "caller": "Public"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/otp/verify",
+      "purpose": "Check the code and mark the phone verified",
+      "caller": "Public"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "purpose": "Start a session",
+      "caller": "Public"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "purpose": "End the session",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password/reset-request",
+      "purpose": "Send a password reset link or code",
+      "caller": "Public"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password/reset",
+      "purpose": "Set a new password with the reset token",
+      "caller": "Public"
+    },
+    {
+      "method": "GET",
+      "path": "/me",
+      "purpose": "Profile, locale and memberships",
+      "caller": "Signed in"
+    },
+    {
+      "method": "PATCH",
+      "path": "/me",
+      "purpose": "Update name, locale or contact details",
+      "caller": "Signed in"
+    },
+    {
+      "method": "GET",
+      "path": "/me/consents",
+      "purpose": "Consent history",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/me/consents",
+      "purpose": "Grant or withdraw a consent; adds a row and never edits one",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/me/data-export",
+      "purpose": "Request an export of the user's data (DPPL)",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/me/erasure-request",
+      "purpose": "Request erasure or anonymisation of the account (DPPL)",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/organisations",
+      "purpose": "Create a business or enterprise organisation; the creator becomes owner",
+      "caller": "Signed in"
+    },
+    {
+      "method": "GET",
+      "path": "/organisations/{id}",
+      "purpose": "Profile and verification status",
+      "caller": "Member"
+    },
+    {
+      "method": "PATCH",
+      "path": "/organisations/{id}",
+      "purpose": "Update profile fields",
+      "caller": "Owner, manager"
+    },
+    {
+      "method": "GET",
+      "path": "/organisations/{id}/members",
+      "purpose": "Members and roles",
+      "caller": "Owner, manager"
+    },
+    {
+      "method": "POST",
+      "path": "/organisations/{id}/members",
+      "purpose": "Invite a member with a role",
+      "caller": "Owner"
+    },
+    {
+      "method": "PATCH",
+      "path": "/organisations/{id}/members/{membership_id}",
+      "purpose": "Change role or spend limit",
+      "caller": "Owner"
+    },
+    {
+      "method": "DELETE",
+      "path": "/organisations/{id}/members/{membership_id}",
+      "purpose": "Remove a member (sets status removed)",
+      "caller": "Owner"
+    },
+    {
+      "method": "POST",
+      "path": "/organisations/{id}/verification-cases",
+      "purpose": "Submit a basic or full verification case",
+      "caller": "Owner"
+    },
+    {
+      "method": "GET",
+      "path": "/verification-cases/{id}",
+      "purpose": "Case status and requests for information",
+      "caller": "Owner"
+    },
+    {
+      "method": "POST",
+      "path": "/verification-cases/{id}/documents",
+      "purpose": "Attach an uploaded document",
+      "caller": "Owner"
+    },
+    {
+      "method": "GET",
+      "path": "/organisations/{id}/trust",
+      "purpose": "Own trust score, tier and recent events",
+      "caller": "Owner, manager"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/verification-cases",
+      "purpose": "Queue ordered by due time",
+      "caller": "Staff: verification officer"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/verification-cases/{id}/decision",
+      "purpose": "Approve, reject (reason required) or ask for more information",
+      "caller": "Staff: verification officer"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/organisations/{id}/suspension",
+      "purpose": "Suspend or restore an organisation",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/categories",
+      "purpose": "Category tree",
+      "caller": "Public"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/products",
+      "purpose": "Search and filter by q, category, channel, seller, price range and stock",
+      "caller": "Public"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/products/{id}",
+      "purpose": "Product with variants and the price for the caller's channel and quantity",
+      "caller": "Public"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/sellers/{id}",
+      "purpose": "Seller storefront with its trust tier",
+      "caller": "Public"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/products",
+      "purpose": "The seller's products by status",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/products",
+      "purpose": "Create a draft product",
+      "caller": "Seller"
+    },
+    {
+      "method": "PATCH",
+      "path": "/seller/products/{id}",
+      "purpose": "Edit a product",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/products/{id}/submit",
+      "purpose": "Send a draft for review",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/products/{id}/variants",
+      "purpose": "Add a variant",
+      "caller": "Seller"
+    },
+    {
+      "method": "PATCH",
+      "path": "/seller/variants/{id}",
+      "purpose": "Edit a variant",
+      "caller": "Seller"
+    },
+    {
+      "method": "PUT",
+      "path": "/seller/variants/{id}/price-rules",
+      "purpose": "Replace the price breaks per channel and buyer",
+      "caller": "Seller: owner, manager"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/stock",
+      "purpose": "Stock levels with low-stock flags",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/stock/{variant_id}/movements",
+      "purpose": "Record a receipt, adjustment, damage or return",
+      "caller": "Seller: stock_clerk and above"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/stock/{variant_id}/movements",
+      "purpose": "Movement history",
+      "caller": "Seller"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/products",
+      "purpose": "Products awaiting review",
+      "caller": "Staff"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/products/{id}/decision",
+      "purpose": "Approve or reject with a note",
+      "caller": "Staff"
+    },
+    {
+      "method": "GET",
+      "path": "/cart",
+      "purpose": "The cart for the active channel",
+      "caller": "Buyer"
+    },
+    {
+      "method": "PUT",
+      "path": "/cart/lines/{variant_id}",
+      "purpose": "Set a line quantity",
+      "caller": "Buyer"
+    },
+    {
+      "method": "DELETE",
+      "path": "/cart/lines/{variant_id}",
+      "purpose": "Remove a line",
+      "caller": "Buyer"
+    },
+    {
+      "method": "GET",
+      "path": "/me/addresses",
+      "purpose": "Saved addresses",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/me/addresses",
+      "purpose": "Add an address",
+      "caller": "Signed in"
+    },
+    {
+      "method": "PATCH",
+      "path": "/me/addresses/{id}",
+      "purpose": "Edit an address",
+      "caller": "Signed in"
+    },
+    {
+      "method": "DELETE",
+      "path": "/me/addresses/{id}",
+      "purpose": "Remove an address",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/checkouts",
+      "purpose": "Price the cart, split it by seller and reserve stock for 10 minutes. Idempotent.",
+      "caller": "Buyer"
+    },
+    {
+      "method": "GET",
+      "path": "/checkouts/{id}",
+      "purpose": "Totals, orders and reservation expiry",
+      "caller": "Buyer"
+    },
+    {
+      "method": "POST",
+      "path": "/checkouts/{id}/pay",
+      "purpose": "Start a MoMo collection request. Returns 202 and a payment. Idempotent.",
+      "caller": "Buyer"
+    },
+    {
+      "method": "GET",
+      "path": "/orders",
+      "purpose": "The buyer's orders",
+      "caller": "Buyer"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/{id}",
+      "purpose": "Order with lines, shipment and status history",
+      "caller": "Buyer, seller, staff"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/{id}/cancel",
+      "purpose": "Cancel before the seller packs",
+      "caller": "Buyer"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/{id}/confirm-receipt",
+      "purpose": "Confirm the goods arrived (shipped to delivered)",
+      "caller": "Buyer"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/{id}/disputes",
+      "purpose": "Open a dispute with a reason and evidence",
+      "caller": "Buyer"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/{id}/reviews",
+      "purpose": "Review a completed order",
+      "caller": "Buyer"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/{id}/invoice",
+      "purpose": "Download the invoice PDF",
+      "caller": "Buyer, seller"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/orders",
+      "purpose": "Seller queue by status",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/orders/{id}/accept",
+      "purpose": "Accept a paid order (paid to accepted)",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/orders/{id}/decline",
+      "purpose": "Decline and refund (to cancelled)",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/orders/{id}/pack",
+      "purpose": "Mark packed",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/orders/{id}/ship",
+      "purpose": "Create the shipment, seller-delivered or courier, and mark shipped",
+      "caller": "Seller"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/orders/{id}/deliver",
+      "purpose": "Mark delivered by entering the buyer's delivery code",
+      "caller": "Seller"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/disputes",
+      "purpose": "Open disputes",
+      "caller": "Staff: support agent"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/disputes/{id}/resolution",
+      "purpose": "Resolve for the buyer (refunded) or the seller (completed)",
+      "caller": "Staff: support agent"
+    },
+    {
+      "method": "GET",
+      "path": "/payments/{id}",
+      "purpose": "Payment status",
+      "caller": "Buyer"
+    },
+    {
+      "method": "POST",
+      "path": "/webhooks/momo/collection",
+      "purpose": "Collection callback. Authenticated, then confirmed by a status query before the order moves to paid.",
+      "caller": "Provider"
+    },
+    {
+      "method": "POST",
+      "path": "/webhooks/momo/disbursement",
+      "purpose": "Payout and refund callbacks",
+      "caller": "Provider"
+    },
+    {
+      "method": "POST",
+      "path": "/webhooks/courier/{provider}",
+      "purpose": "Courier status events, signed with a per-courier secret",
+      "caller": "Provider"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/balance",
+      "purpose": "Payable balance and pending amounts from the ledger",
+      "caller": "Seller: owner, finance"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/payouts",
+      "purpose": "Payout history",
+      "caller": "Seller: owner, finance"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/statements",
+      "purpose": "Sales and commission statement for a period, as CSV",
+      "caller": "Seller: owner, finance"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/refunds",
+      "purpose": "Refund a payment in full or in part. Idempotent.",
+      "caller": "Staff: support agent, admin"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/reconciliation-items",
+      "purpose": "Unmatched items by statement date",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/reconciliation-items/{id}/resolution",
+      "purpose": "Resolve an item with a ticket reference",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/fee-rules",
+      "purpose": "Commission rules",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "PUT",
+      "path": "/staff/fee-rules",
+      "purpose": "Replace the active commission rules with the rates the business confirms",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/requisitions",
+      "purpose": "Create a requisition draft",
+      "caller": "Enterprise: requester"
+    },
+    {
+      "method": "GET",
+      "path": "/enterprise/requisitions",
+      "purpose": "Requisitions by status",
+      "caller": "Enterprise"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/requisitions/{id}/submit",
+      "purpose": "Send for approval",
+      "caller": "Enterprise: requester"
+    },
+    {
+      "method": "GET",
+      "path": "/enterprise/approvals",
+      "purpose": "Approvals waiting for the caller",
+      "caller": "Enterprise: approver"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/approvals/{id}/decision",
+      "purpose": "Approve or reject with a comment",
+      "caller": "Enterprise: approver"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/rfqs",
+      "purpose": "Create an RFQ with lines, mode, trust floor and auction rules",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "GET",
+      "path": "/enterprise/rfqs",
+      "purpose": "RFQs by status",
+      "caller": "Enterprise"
+    },
+    {
+      "method": "GET",
+      "path": "/enterprise/rfqs/{id}",
+      "purpose": "RFQ detail with its current state",
+      "caller": "Enterprise"
+    },
+    {
+      "method": "PATCH",
+      "path": "/enterprise/rfqs/{id}",
+      "purpose": "Edit a draft",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/rfqs/{id}/submit",
+      "purpose": "Send for approval",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/rfqs/{id}/publish",
+      "purpose": "Open the RFQ after approval and set its dates",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/rfqs/{id}/cancel",
+      "purpose": "Cancel before the award",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "GET",
+      "path": "/enterprise/rfqs/{id}/bids",
+      "purpose": "Bids with supplier identities and bid lines",
+      "caller": "Enterprise"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/rfqs/{id}/award",
+      "purpose": "Record the award with a written justification after any approval steps. Idempotent.",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/awards/{id}/purchase-order",
+      "purpose": "Issue the purchase order with a response deadline. Idempotent.",
+      "caller": "Enterprise: procurement officer"
+    },
+    {
+      "method": "GET",
+      "path": "/enterprise/purchase-orders/{id}",
+      "purpose": "Purchase order status",
+      "caller": "Enterprise"
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/rfqs",
+      "purpose": "RFQs the supplier is invited to or matches",
+      "caller": "Seller: verified"
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/rfqs/{id}",
+      "purpose": "RFQ detail and rules, without other bids",
+      "caller": "Seller: verified"
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/rfqs/{id}/bids",
+      "purpose": "Submit a bid. Idempotent.",
+      "caller": "Seller: owner, manager"
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/rfqs/{id}/position",
+      "purpose": "Own rank, the best price in open mode, closes_at and server_time",
+      "caller": "Seller: owner, manager"
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/bids/{id}/withdraw",
+      "purpose": "Withdraw an active bid",
+      "caller": "Seller: owner, manager"
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/purchase-orders/{id}/accept",
+      "purpose": "Accept a purchase order",
+      "caller": "Seller: owner, manager"
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/purchase-orders/{id}/decline",
+      "purpose": "Decline a purchase order",
+      "caller": "Seller: owner, manager"
+    },
+    {
+      "method": "GET",
+      "path": "/notifications",
+      "purpose": "In-app notifications",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/notifications/{id}/read",
+      "purpose": "Mark a notification read",
+      "caller": "Signed in"
+    },
+    {
+      "method": "GET",
+      "path": "/me/notification-preferences",
+      "purpose": "Preferences by kind and channel",
+      "caller": "Signed in"
+    },
+    {
+      "method": "PUT",
+      "path": "/me/notification-preferences",
+      "purpose": "Turn a kind on or off per channel",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/assistant/sessions",
+      "purpose": "Start a Shopping or Business assistant session. Needs the ai_assistant consent.",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/assistant/sessions/{id}/messages",
+      "purpose": "Send a message; the reply streams as server-sent events",
+      "caller": "Signed in"
+    },
+    {
+      "method": "POST",
+      "path": "/assistant/messages/{id}/feedback",
+      "purpose": "Rate a reply with 1 or -1",
+      "caller": "Signed in"
+    },
+    {
+      "method": "GET",
+      "path": "/internal/assistant/{tool}",
+      "purpose": "Read-only tools: product search, order lookup, stock and sales summaries",
+      "caller": "AI gateway"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/audit-log",
+      "purpose": "Search by subject, actor and date range",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/audit-log/integrity",
+      "purpose": "Run the hash chain check and return the first broken row, if any",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/settings",
+      "purpose": "Runtime settings",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "PUT",
+      "path": "/staff/settings/{key}",
+      "purpose": "Change a setting; the change is audit logged",
+      "caller": "Staff: admin"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/openapi.json",
+      "purpose": "The OpenAPI document",
+      "caller": "Public"
+    },
+    {
+      "method": "GET",
+      "path": "/healthz and /readyz",
+      "purpose": "Liveness and readiness, outside the version prefix",
+      "caller": "Infrastructure"
+    }
+  ]
+}

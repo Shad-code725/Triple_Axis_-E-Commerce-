@@ -1,26 +1,13 @@
 import { Body, Controller, Get, HttpCode, Patch, Post, Query, Req, Res } from '@nestjs/common';
-import { normaliseRwandanMobile } from '@mercado-atlas/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { SignedIn } from '../common/access';
+import { email, phone } from '../common/contact-fields';
 import { assertIfMatch, etagOf } from '../common/etag';
 import { parseListQuery } from '../common/pagination';
 import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
 import { MeService } from './me.service';
-
-const phone = z
-  .string()
-  .max(32)
-  .transform((value, ctx) => {
-    const normal = normaliseRwandanMobile(value);
-    if (normal === null) {
-      ctx.addIssue({ code: 'custom', message: 'Enter a Rwandan mobile number (MTN or Airtel).' });
-      return z.NEVER;
-    }
-    return normal;
-  });
-const email = z.string().trim().max(254).toLowerCase().pipe(z.email({ message: 'Enter a valid email address.' }));
 
 const PatchMe = z
   .object({

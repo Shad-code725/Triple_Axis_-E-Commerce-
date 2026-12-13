@@ -1,8 +1,9 @@
 import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { normaliseRwandanMobile, PASSWORD_LENGTH } from '@mercado-atlas/shared';
+import { PASSWORD_LENGTH } from '@mercado-atlas/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { PublicAuth, SignedIn } from '../common/access';
+import { email, oneContact, phone } from '../common/contact-fields';
 import { ApiError } from '../common/errors';
 import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
@@ -11,25 +12,6 @@ import { SessionService } from '../sessions/session.service';
 import { OtpService } from './otp.service';
 import { RegistrationService } from './registration.service';
 import { type Identifier, SignInService } from './sign-in.service';
-
-const phone = z
-  .string()
-  .max(32)
-  .transform((value, ctx) => {
-    const normal = normaliseRwandanMobile(value);
-    if (normal === null) {
-      ctx.addIssue({ code: 'custom', message: 'Enter a Rwandan mobile number (MTN or Airtel).' });
-      return z.NEVER;
-    }
-    return normal;
-  });
-
-const email = z
-  .string()
-  .trim()
-  .max(254)
-  .toLowerCase()
-  .pipe(z.email({ message: 'Enter a valid email address.' }));
 
 // FR-PLT-01. Only what sign-up needs (NFR-CMP-04): a name, a phone or email, a password and, for a
 // business account, the organisation's name. No birth date: the 18+ declaration stands in (NFR-CMP-10).
@@ -55,10 +37,7 @@ const RegisterBody = z
     if (b.account_type !== 'shopper' && b.organisation_name === undefined) ctx.addIssue({ code: 'custom', path: ['organisation_name'], message: 'Name the business or enterprise.' });
   });
 
-// Sign-in and reset take exactly one of phone or email.
-const oneContact = (b: { phone?: string | undefined; email?: string | undefined }, ctx: z.RefinementCtx) => {
-  if ((b.phone === undefined) === (b.email === undefined)) ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Give either your mobile number or your email address.' });
-};
+// Sign-in and reset take exactly one of phone or email (oneContact).
 const identifier = (b: { phone?: string | undefined; email?: string | undefined }): Identifier =>
   b.phone !== undefined ? { phone: b.phone } : { email: b.email ?? '' };
 

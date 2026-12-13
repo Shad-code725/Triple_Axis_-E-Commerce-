@@ -254,6 +254,65 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
   await expectCount('the changed number is no longer verified',
     'SELECT 1 FROM identity.users WHERE id = $1 AND phone_verified_at IS NULL', [uS], 1);
 
+  // ---------------------------------------------------------------- organisations and members (12_organisations.sql)
+  await as(null);
+  const uM = await user('+250788100011', 'Seller A manager');
+  const uK = await user('+250788100012', 'Seller A clerk');
+  const uN = await user('+250788100013', 'Newcomer');
+  await q("UPDATE identity.users SET email = 'newcomer@example.test' WHERE id = $1", [uN]);
+  await member(A, uM, 'manager'); await member(A, uK, 'stock_clerk');
+
+  await as('app_user', null, uN);
+  const made = await one("SELECT identity.create_organisation('business', 'Newcomer Ltd', NULL, 'Gasabo', NULL, NULL) AS id");
+  await as(null);
+  await expectCount('creating an organisation makes the caller its only, active owner',
+    "SELECT 1 FROM identity.memberships WHERE organisation_id = $1 AND user_id = $2 AND role = 'owner' AND status = 'active'", [made.id, uN], 1);
+  await expectCount('a created organisation is unverified and not a seller',
+    "SELECT 1 FROM identity.organisations WHERE id = $1 AND verification_status = 'unverified' AND NOT is_seller", [made.id], 1);
+  await as('app_user', null, null);
+  await expectRefused('creating an organisation needs a signed-in user',
+    "SELECT identity.create_organisation('business', 'Nobody Ltd', NULL, NULL, NULL, NULL)");
+  await as('app_user', null, uN);
+  await expectRefused('a user cannot insert an organisation directly',
+    "INSERT INTO identity.organisations (kind, legal_name) VALUES ('business', 'Direct Ltd')");
+
+  await as('app_user', A, uK);
+  await expectRefused('a stock clerk cannot invite', "SELECT * FROM identity.invite_member($1, NULL, 'buyer', NULL)", ['+250788100013']);
+  await expectRefused('a stock clerk cannot add a membership directly',
+    "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'owner')", [A, uK]);
+  await expectRefused('a stock clerk cannot make itself owner',
+    "UPDATE identity.memberships SET role = 'owner' WHERE user_id = $1", [uK]);
+  await expectRefused("a stock clerk cannot edit the organisation's profile",
+    "UPDATE identity.organisations SET trade_name = 'X' WHERE id = $1", [A]);
+  await as('app_user', A, uM);
+  await expectWorks("a manager edits the organisation's profile", "UPDATE identity.organisations SET trade_name = 'A shop' WHERE id = $1", [A]);
+  await expectRefused('a manager cannot change a membership', "UPDATE identity.memberships SET spend_limit = 5 WHERE user_id = $1", [uK]);
+
+  await as('app_user', A, uA);
+  const inv = await one("SELECT * FROM identity.invite_member(NULL, $1, 'buyer', 50000)", ['NEWCOMER@example.test']);
+  if (inv.membership_id && inv.problem === null) ok('an owner invites an account by email, any case'); else bad('an owner invites an account by email, any case', JSON.stringify(inv));
+  const again = await one("SELECT * FROM identity.invite_member($1, NULL, 'buyer', NULL)", ['+250788100013']);
+  if (again.problem === 'already_member') ok('inviting again for the same role is refused'); else bad('inviting again for the same role is refused', JSON.stringify(again));
+  const none = await one("SELECT * FROM identity.invite_member($1, NULL, 'buyer', NULL)", ['+250788999999']);
+  if (none.problem === 'no_account' && none.membership_id === null) ok('an unknown contact has no account'); else bad('an unknown contact has no account', JSON.stringify(none));
+  await expectCount('the owner sees the invited person by name', 'SELECT 1 FROM identity.users WHERE id = $1', [uN], 1);
+  await expectCount('an invitation is not a membership in use',
+    "SELECT 1 FROM identity.memberships WHERE id = $1 AND status = 'invited'", [inv.membership_id], 1);
+
+  await as('app_user', null, uS);
+  await expectCount("a user sees no one else's invitations", 'SELECT * FROM identity.my_invitations(NULL, NULL, 10)', [], 0);
+  const stolen = await one('SELECT identity.answer_invitation($1, true) AS org', [inv.membership_id]);
+  if (stolen.org === null) ok("a user cannot accept someone else's invitation"); else bad("a user cannot accept someone else's invitation", 'accepted');
+  await as('app_user', null, uN);
+  await expectCount('the invitee sees their invitation', 'SELECT * FROM identity.my_invitations(NULL, NULL, 10)', [], 1);
+  await expectCount('before accepting, the invitee sees only their own membership row', 'SELECT 1 FROM identity.memberships WHERE organisation_id = $1', [A], 1);
+  const accepted = await one('SELECT identity.answer_invitation($1, true) AS org', [inv.membership_id]);
+  if (accepted.org === A) ok('the invitee accepts their invitation'); else bad('the invitee accepts their invitation', JSON.stringify(accepted));
+  const twice = await one('SELECT identity.answer_invitation($1, false) AS org', [inv.membership_id]);
+  if (twice.org === null) ok('an answered invitation cannot be answered again'); else bad('an answered invitation cannot be answered again', 'answered');
+  await expectCount('after accepting, the membership is active',
+    "SELECT 1 FROM identity.memberships WHERE id = $1 AND status = 'active'", [inv.membership_id], 1);
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
