@@ -12,8 +12,9 @@ Decisions: ADR 0007.
 5. Sign-in and password reset: `/auth/login`, `/auth/logout`, `/auth/password/*` (FR-PLT-03; TC-PLT-03)
 6. Profile and organisations: `/me`, `/me/consents`, organisation members and roles (invite, then accept), and the route matrix (FR-PLT-04; TC-PLT-04)
 7. Multi-factor sign-in with an authenticator app and recovery codes; admins set theirs up with a setup-only ticket (NFR-SEC-03; TC-NFR-SEC-03)
-8. Web: sign-up, sign-in and reset screens with the privacy notice (NFR-CMP-02)
+8. Web: sign-up, sign-in and reset screens with the privacy notice (NFR-CMP-02, 04, 10; TC-INT-01), with Playwright tests in CI; the notice is an English draft until counsel's texts arrive
 
 ## Waiting on others
 - SMS gateway choice (Project Plan, Sprint 1): until then codes go to the development sender.
-- Privacy notice text in English and Kinyarwanda from counsel (NFR-CMP-02).
+- Privacy notice text in English and Kinyarwanda from counsel (NFR-CMP-02). Until then TC-NFR-CMP-02 cannot pass.
+- Terms of use text.
