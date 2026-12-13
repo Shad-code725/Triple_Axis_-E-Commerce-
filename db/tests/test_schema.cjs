@@ -204,6 +204,15 @@ async function expectValue(db, name, sql, params, check) {
   await expectError(db, 'only TOTP factors', "INSERT INTO identity.mfa_factors (user_id, kind, secret_cipher) VALUES ($1, 'sms', '\\x03')", [entU], /check constraint/);
   await expectError(db, 'a recovery code is stored once per user', "INSERT INTO identity.mfa_recovery_codes (user_id, code_hash) VALUES ($1,'h'), ($1,'h')", [officerU], /duplicate key/);
 
+  // ---- contact changes (11_contact_change.sql)
+  await q("UPDATE identity.users SET phone_verified_at = now() WHERE id = $1", [entU]);
+  await q("UPDATE identity.users SET full_name = 'Procurement Lead' WHERE id = $1", [entU]);
+  await expectValue(db, 'other changes keep a verified phone', "SELECT phone_verified_at IS NOT NULL AS v FROM identity.users WHERE id = $1", [entU], v => v.v === true);
+  await q("UPDATE identity.users SET phone_e164 = phone_e164 WHERE id = $1", [entU]);
+  await expectValue(db, 'writing the same number keeps it verified', "SELECT phone_verified_at IS NOT NULL AS v FROM identity.users WHERE id = $1", [entU], v => v.v === true);
+  await q("UPDATE identity.users SET phone_e164 = '+250788009999' WHERE id = $1", [entU]);
+  await expectValue(db, 'a new phone number is no longer verified', "SELECT phone_verified_at IS NULL AS v FROM identity.users WHERE id = $1", [entU], v => v.v === true);
+
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).
   await q("INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'Other seller item')", [supplier2, cat]);

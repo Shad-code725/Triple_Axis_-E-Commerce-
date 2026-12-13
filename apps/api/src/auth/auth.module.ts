@@ -9,6 +9,6 @@ import { SignInService } from './sign-in.service';
 @Module({
   controllers: [AuthController],
   providers: [{ provide: AUTH_CONFIG, useFactory: () => authConfigFromEnv() }, OtpService, PasswordAttempts, RegistrationService, SignInService],
-  exports: [OtpService, PasswordAttempts],
+  exports: [OtpService, PasswordAttempts, AUTH_CONFIG],
 })
 export class AuthModule {}

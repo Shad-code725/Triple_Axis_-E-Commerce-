@@ -31,10 +31,11 @@ DB spec section 10 fixes most API conventions: problem+json errors with stable c
 - A replay answers with the route's own status code. Only successful responses are stored, so that is the status the first response had.
 - An anonymous caller who sends `X-Organisation-Id` to a non-public route gets `unauthenticated`; on a public route the header is refused as `forbidden`.
 - Malformed JSON bodies answer `validation_failed`, like any other invalid body.
+- **ETag and If-Match** (Sprint 2): an editable resource's ETag is a hash of its representation (`src/common/etag.ts`). PATCH and PUT must send it in `If-Match`; a missing or stale value answers 412 `precondition_failed`, the only code the spec names. The row is locked while it is compared and changed. Weak and strong forms of a tag match.
 - Tests run the API against the real migrations in PGlite (`apps/api/src/testing`) and stand in a header-based session resolver until Sprint 2.
 
 ## Not in this ADR
 
-Session cookies and sign-in (Sprint 2), CSRF tokens (they need sessions), ETag and If-Match, and rate limits. The access guard reads the caller from a `SessionResolver` interface. Until Sprint 2 provides one, every caller is anonymous.
+Session cookies and sign-in, CSRF tokens and rate limits: see ADR 0007. The access guard reads the caller from a `SessionResolver` interface. Until Sprint 2 provides one, every caller is anonymous.
 
 Calls to outside providers (MoMo, SMS) must not run inside the request transaction. The payments design (Sprint 8) moves them out.

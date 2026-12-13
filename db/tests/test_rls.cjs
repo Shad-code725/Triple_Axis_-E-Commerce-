@@ -242,6 +242,18 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
   await expectCount('sign-in (service role) sees the factor and codes',
     'SELECT 1 FROM identity.mfa_factors UNION ALL SELECT 1 FROM identity.mfa_recovery_codes', [], 2);
 
+  // ---------------------------------------------------------------- contact change (11_contact_change.sql)
+  await as(null);
+  await q("UPDATE identity.users SET phone_verified_at = now() WHERE id = $1", [uS]);
+  await as('app_user', null, uS);
+  await expectRefused('a user cannot set their own phone as verified',
+    'UPDATE identity.users SET phone_verified_at = now() WHERE id = $1', [uS]);
+  await expectWorks('a user changes their own phone number',
+    "UPDATE identity.users SET phone_e164 = '+250788100999', updated_at = now() WHERE id = $1", [uS]);
+  await as(null);
+  await expectCount('the changed number is no longer verified',
+    'SELECT 1 FROM identity.users WHERE id = $1 AND phone_verified_at IS NULL', [uS], 1);
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
