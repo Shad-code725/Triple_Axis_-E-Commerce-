@@ -8,15 +8,19 @@ import { ProblemFilter } from './common/problem.filter';
 import { DatabaseModule } from './db/database.module';
 import { TransactionInterceptor } from './db/transaction.interceptor';
 import { HealthController } from './health/health.controller';
+import { MessagesModule } from './messages/messages.module';
+import { RATE_LIMIT_CONFIG, RateLimitGuard, rateLimitConfigFromEnv } from './rate-limit/rate-limit';
 import { RedisModule } from './redis/redis.module';
 import { SessionModule } from './sessions/session.module';
 
 // Domain modules (identity, catalog, orders, payments, rfq, notifications, ai gateway, admin, reporting)
 // are added here as they are built (Architecture section 3).
 @Module({
-  imports: [DatabaseModule, RedisModule, SessionModule, AuditModule, AuthModule],
+  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule],
   controllers: [HealthController],
   providers: [
+    { provide: RATE_LIMIT_CONFIG, useFactory: () => rateLimitConfigFromEnv() },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_INTERCEPTOR, useClass: TransactionInterceptor },
     { provide: APP_FILTER, useClass: ProblemFilter },

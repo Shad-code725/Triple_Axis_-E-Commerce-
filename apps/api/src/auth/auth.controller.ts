@@ -4,12 +4,14 @@ import { z } from 'zod';
 import { SignedIn } from '../common/access';
 import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
+import { RateLimit } from '../rate-limit/rate-limit';
 import { SessionService } from '../sessions/session.service';
 
 const LogoutBody = z.object({ everywhere: z.boolean().optional() }).strict();
 
 // The auth routes of DB spec 11.1. Registration, codes, sign-in and reset arrive in Sprint 2 tasks 3 to 5.
 @Controller('auth')
+@RateLimit('auth')
 export class AuthController {
   constructor(private readonly sessions: SessionService) {}
 

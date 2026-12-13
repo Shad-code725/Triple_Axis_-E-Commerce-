@@ -7,6 +7,7 @@ import { configureApp } from '../app';
 import { AppModule } from '../app.module';
 import { type Principal, SESSION_RESOLVER, type SessionResolver } from '../common/session';
 import { DB_POOL } from '../db/database.service';
+import { RATE_LIMIT_CONFIG, type RateLimitConfig, rateLimitConfigFromEnv } from '../rate-limit/rate-limit';
 import { REDIS_CLIENT, type RedisClient } from '../redis/redis.service';
 import { memoryRedis } from './memory-redis';
 
@@ -32,6 +33,7 @@ export async function createTestApp(options: {
   redis?: RedisClient;
   // 'cookie' keeps the real session resolver (src/sessions); the default names the caller with X-Test-User.
   sessions?: 'header' | 'cookie';
+  rateLimits?: Partial<RateLimitConfig>;
 }): Promise<INestApplication> {
   let builder = Test.createTestingModule({
     imports: [AppModule],
@@ -40,7 +42,9 @@ export async function createTestApp(options: {
     .overrideProvider(DB_POOL)
     .useValue(options.pool)
     .overrideProvider(REDIS_CLIENT)
-    .useValue(options.redis ?? upRedis());
+    .useValue(options.redis ?? upRedis())
+    .overrideProvider(RATE_LIMIT_CONFIG)
+    .useValue({ ...rateLimitConfigFromEnv({}), ...options.rateLimits });
   if (options.sessions !== 'cookie') {
     builder = builder.overrideProvider(SESSION_RESOLVER).useValue(new HeaderSessionResolver(options.principals ?? {}));
   }

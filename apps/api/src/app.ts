@@ -15,6 +15,10 @@ export function configureApp(app: INestApplication): INestApplication {
       { path: 'readyz', method: RequestMethod.GET },
     ],
   });
+  // Behind a load balancer the client address is in X-Forwarded-For. TRUST_PROXY_HOPS says how many proxies
+  // to trust (1 behind one load balancer); with 0 the socket address is used, so the header cannot be forged.
+  const express = app.getHttpAdapter().getInstance() as { set(name: string, value: unknown): void };
+  express.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 0));
   app.enableShutdownHooks();
   return app;
 }

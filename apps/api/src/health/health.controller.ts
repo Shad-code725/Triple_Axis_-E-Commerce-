@@ -3,11 +3,13 @@ import type { Response } from 'express';
 import { Public } from '../common/access';
 import { DatabaseService } from '../db/database.service';
 import { NoTransaction } from '../db/transaction.interceptor';
+import { NoRateLimit } from '../rate-limit/rate-limit';
 import { RedisService } from '../redis/redis.service';
 
 @Controller()
 @Public()
 @NoTransaction()
+@NoRateLimit()
 export class HealthController {
   constructor(
     private readonly db: DatabaseService,

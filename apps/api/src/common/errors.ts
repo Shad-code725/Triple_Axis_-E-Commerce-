@@ -30,6 +30,8 @@ export interface FieldError {
 
 export class ApiError extends Error {
   readonly status: number;
+  // For rate_limited: seconds until the caller may try again, sent as Retry-After.
+  retryAfterSeconds?: number;
 
   constructor(
     readonly code: ErrorCode,
@@ -72,4 +74,11 @@ export function mapDbError(e: unknown): ApiError | undefined {
     for (const [pattern, code] of DB_MESSAGES) if (pattern.test(e.message)) return new ApiError(code);
   }
   return new ApiError('internal_error');
+}
+
+// 429 with Retry-After (DB spec 10.1).
+export function rateLimited(retryAfterMs: number, detail?: string): ApiError {
+  const error = new ApiError('rate_limited', detail);
+  error.retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  return error;
 }

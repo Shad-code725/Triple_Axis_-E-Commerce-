@@ -14,6 +14,9 @@ export interface RedisClient {
   sRem(key: string, member: string): Promise<void>;
   sMembers(key: string): Promise<string[]>;
   pExpire(key: string, ttlMs: number): Promise<void>;
+  // Adds one to a counter. The first increment starts its TTL; later ones leave it. Returns the new count
+  // and the milliseconds left, for fixed-window rate limits.
+  incr(key: string, ttlMs: number): Promise<{ count: number; ttlMs: number }>;
   close(): Promise<void>;
 }
 
@@ -52,6 +55,15 @@ export function redisFromEnv(url = process.env.REDIS_URL ?? 'redis://localhost:6
     sMembers: (key) => client.sMembers(key),
     pExpire: async (key, ttlMs) => {
       await client.pExpire(key, Math.max(1, Math.ceil(ttlMs)));
+    },
+    incr: async (key, ttlMs) => {
+      const [count, , left] = (await client
+        .multi()
+        .incr(key)
+        .pExpire(key, Math.max(1, Math.ceil(ttlMs)), 'NX')
+        .pTTL(key)
+        .exec()) as unknown as [number, number, number];
+      return { count, ttlMs: left };
     },
     close: async () => {
       if (client.isOpen) await client.close();

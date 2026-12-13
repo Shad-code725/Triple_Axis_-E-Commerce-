@@ -29,19 +29,22 @@ How it works:
 - **Idle limit:** a session that has acted for an organisation (`X-Organisation-Id`) or on a staff route counts as console use. From then on it ends after 30 minutes with no allowed request, on any route (FR-PLT-05). A shopping-only session runs to its absolute lifetime. A refused request is not activity.
 - **Sign out:** `POST /auth/logout` ends the current session. The spec has no route for "sign out everywhere" (FR-PLT-05), so the same route takes an optional body `{"everywhere": true}` that ends every session of the user.
 - **Database access before sign-in:** as ADR 0003 already states, the unauthenticated auth routes (register, codes, sign-in, reset) run as `app_service`, because `app_public` reads no user rows. They declare a fifth access marker, `@PublicAuth`, which needs no session and selects `app_service`. Only the auth module uses it, and a test keeps it off every other route.
-- **One-time codes** are 6 digits, stored hashed in Redis, single use, with an expiry and an attempt limit.
+- **One-time codes** are 6 digits from a secure random source, stored in Redis as a salted SHA-256 hash, single use, with an expiry and a limit on wrong guesses. A new code replaces the previous one for the same purpose and address. The send limits count every purpose together for one phone or email.
+- **Wrong passwords** are counted per account. Reaching the limit locks sign-in for the lockout period, whatever password is sent; a successful sign-in clears the count and a password reset lifts the lock.
+- **Request limits:** every route counts against a per-IP bucket and, when a session cookie is sent, a per-session bucket, in one-minute windows (DB spec 10.1). Auth routes have a tighter bucket. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a 429 adds `Retry-After`. Behind a load balancer `TRUST_PROXY_HOPS` says how many proxies to trust for the client address.
 - **Passwords** are hashed with scrypt (Node's built-in implementation).
-- **Messages:** SMS and email go through a sender interface. Until the SMS gateway is chosen (Project Plan, Sprint 1), a development sender records messages instead of sending them.
+- **Messages:** SMS and email go through a sender interface that takes a template name and parameters; the wording belongs to the real sender. Until the SMS gateway is chosen (Project Plan, Sprint 1), a development sender logs messages instead of sending them. In production the API refuses to start unless `MESSAGE_SENDER` is set, so the development sender is only used where it was chosen on purpose.
 
 Starting values, all configuration (the API spec leaves limits to load testing):
 
 | Setting | Value |
 |---|---|
-| Code length, lifetime, wrong guesses before it is void | 6 digits, 10 minutes, 5 |
-| Codes per phone or email | 1 a minute, 5 an hour |
-| Failed passwords before a 15-minute lockout | 5 per account |
+| Code length, lifetime, wrong guesses before it is void | 6 digits, 10 minutes (`OTP_TTL_MINUTES`), 5 (`OTP_MAX_ATTEMPTS`) |
+| Codes per phone or email | 1 a minute, 5 an hour (`OTP_SENDS_PER_MINUTE`, `OTP_SENDS_PER_HOUR`) |
+| Failed passwords before a 15-minute lockout | 5 per account (`PASSWORD_MAX_FAILURES`, `PASSWORD_LOCKOUT_MINUTES`) |
 | Session lifetime, idle limit on console and enterprise | 30 days, 30 minutes (`SESSION_LIFETIME_MINUTES`, `SESSION_CONSOLE_IDLE_MINUTES`) |
 | Minimum password length | 10 characters |
+| Requests per minute, per IP and per session (until load testing) | 300 on most routes, 20 on auth routes (`RATE_LIMIT_DEFAULT_PER_MINUTE`, `RATE_LIMIT_AUTH_PER_MINUTE`) |
 | Rwandan mobile numbers | +250 7x xxx xxxx; MTN (78, 79) and Airtel (72, 73) prefixes |
 
 ## Consequences

@@ -55,6 +55,13 @@ export function memoryRedis(): RedisClient & { keys(): string[] } {
       if (live(key)) expiry.set(key, Date.now() + Math.max(1, Math.ceil(ttlMs)));
       return Promise.resolve();
     },
+    incr: (key, ttlMs) => {
+      const fresh = !live(key);
+      const count = (fresh ? 0 : Number(strings.get(key))) + 1;
+      strings.set(key, String(count));
+      if (fresh) expiry.set(key, Date.now() + Math.max(1, Math.ceil(ttlMs)));
+      return Promise.resolve({ count, ttlMs: (expiry.get(key) ?? Date.now()) - Date.now() });
+    },
     close: () => Promise.resolve(),
     keys: () => [...strings.keys(), ...sets.keys()].filter(live),
   };

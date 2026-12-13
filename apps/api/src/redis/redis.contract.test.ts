@@ -17,7 +17,7 @@ describe.each(targets)('Redis client (%s)', (_name, make) => {
   };
 
   afterAll(async () => {
-    await client.del([k('a'), k('b'), k('set'), k('short')]);
+    await client.del([k('a'), k('b'), k('set'), k('short'), k('n')]);
     await client.close();
   });
 
@@ -48,5 +48,18 @@ describe.each(targets)('Redis client (%s)', (_name, make) => {
     await client.pExpire(k('set'), 50);
     await new Promise((r) => setTimeout(r, 120));
     expect(await client.sMembers(k('set'))).toEqual([]);
+  });
+
+  it('counts within a window that the first increment starts', async () => {
+    const first = await client.incr(k('n'), 60_000);
+    expect(first.count).toBe(1);
+    expect(first.ttlMs).toBeGreaterThan(59_000);
+    const second = await client.incr(k('n'), 1_000);
+    expect(second.count).toBe(2);
+    expect(second.ttlMs).toBeGreaterThan(59_000);
+    await client.del([k('n')]);
+    await client.incr(k('n'), 50);
+    await new Promise((r) => setTimeout(r, 120));
+    expect((await client.incr(k('n'), 60_000)).count).toBe(1);
   });
 });

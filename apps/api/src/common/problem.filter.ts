@@ -70,6 +70,7 @@ export class ProblemFilter implements ExceptionFilter {
       this.logger.error(`request ${req.requestId} ${req.method} ${req.originalUrl}: ${reason}`);
     }
     if (res.headersSent) return;
+    if (error.retryAfterSeconds !== undefined) res.setHeader('Retry-After', String(error.retryAfterSeconds));
     res.status(error.status).type(PROBLEM_CONTENT_TYPE).send(JSON.stringify(problemBody(error, req.requestId)));
   }
 }
