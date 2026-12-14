@@ -63,12 +63,6 @@ jobs:
         run: pnpm --filter @mercado-atlas/api exec vitest run src/redis
         env:
           REDIS_TEST_URL: redis://127.0.0.1:6379
-      # Sprint 3 task 3: signed uploads, the store and the malware scan against SeaweedFS and ClamAV (ADR 0008).
-      - name: Document storage checks against SeaweedFS and ClamAV
-        run: pnpm --filter @mercado-atlas/api exec vitest run src/documents/storage.contract.test.ts
-        env:
-          S3_TEST_ENDPOINT: http://127.0.0.1:8333
-          CLAMAV_TEST_HOST: 127.0.0.1
       - name: API is ready against the local services
         # The end-to-end run below signs up many accounts from one address, so the auth limit is raised,
         # and it reads the codes the development sender writes to the API's log (NO_COLOR keeps it plain).
@@ -77,6 +71,13 @@ jobs:
           PORT=3001 NO_COLOR=1 RATE_LIMIT_AUTH_PER_MINUTE=1000 nohup pnpm --filter @mercado-atlas/api start > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:3001/readyz && exit 0; sleep 1; done
           exit 1
+      # Sprint 3 task 3: signed uploads, the store and the malware scan against SeaweedFS and ClamAV (ADR 0008).
+      # After the step above, which builds the shared package the API imports.
+      - name: Document storage checks against SeaweedFS and ClamAV
+        run: pnpm --filter @mercado-atlas/api exec vitest run src/documents/storage.contract.test.ts
+        env:
+          S3_TEST_ENDPOINT: http://127.0.0.1:8333
+          CLAMAV_TEST_HOST: 127.0.0.1
       # Sprint 2 task 8: the sign-up, sign-in and reset screens in a browser, against the API above
       # (apps/web/e2e/README.md).
       - name: Web app is ready
