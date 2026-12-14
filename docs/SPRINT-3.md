@@ -35,6 +35,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
    - `GET /staff/verification-cases` lists cases oldest due first, with age, time left against the SLA (`verification.sla_hours`) and an overdue flag.
    - `POST /staff/verification-cases/{id}/decision` approves, rejects with a required reason, or asks for more information. The decision stores the officer and the time.
    - Decisions are audited and publish `verification.decided` to the outbox.
+   - Built as `apps/api/src/verification/staff-verification.*` (ADR 0008). The queue entry carries the documents, missing items and history, since the spec lists no staff route for one case. The outbox publisher is not built yet.
 6. **Suspend and restore (FR-PLT-13; TC-PLT-13).**
    - `POST /staff/organisations/{id}/suspension`, admin only, with a reason.
    - A suspended account cannot sign in or act.
