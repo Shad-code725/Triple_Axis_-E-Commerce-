@@ -47,8 +47,9 @@ async function expectValue(db, name, sql, params, check) {
   const buyerO = (await q("INSERT INTO identity.organisations (kind, legal_name) VALUES ('business', 'Nyamirambo Mini Market') RETURNING id"))[0].id;
   const entO = (await q("INSERT INTO identity.organisations (kind, legal_name) VALUES ('enterprise', 'Hotel Des Collines Group') RETURNING id"))[0].id;
   await expectError(db, 'seller flag needs a tier', "INSERT INTO identity.organisations (kind, is_seller, legal_name) VALUES ('business', true, 'X')", [], /check/i);
+  await q("INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, 'verification_officer')", [officerU]);
   await expectError(db, 'rejected case needs a reason',
-    "INSERT INTO identity.verification_cases (organisation_id, level, status, due_at, decided_at, decided_by) VALUES ($1,'full','rejected', now(), now(), $2)", [sellerO, officerU], /check/i);
+    "INSERT INTO identity.verification_cases (organisation_id, level, status, due_at, decided_at, decided_by) VALUES ($1,'full','rejected', now(), now(), $2)", [sellerO, officerU], /written reason/i);
   await expectOk(db, 'pending case accepted',
     "INSERT INTO identity.verification_cases (organisation_id, level, due_at) VALUES ($1,'full', now() + interval '1 day')", [sellerO]);
   await expectOk(db, 'consent stored', "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'terms','2026-12',true)", [shopperU]);
@@ -194,7 +195,7 @@ async function expectValue(db, name, sql, params, check) {
     ALTER TABLE platform.audit_log ENABLE TRIGGER audit_append_only;`);
   await expectValue(db, 'a changed audit row breaks the chain check, which names it', "SELECT platform.audit_first_break() AS b", [], v => String(v.b) === String(second));
   await expectOk(db, 'outbox event written', "INSERT INTO platform.outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('order',$1,'order.paid','{}')", [ord.id]);
-  await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 7);
+  await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 8); // 7 from the spec, plus the required documents (migration 13)
 
   // ---- accounts (10_accounts.sql, ADR 0007)
   await expectOk(db, 'the 18+ declaration is a consent purpose', "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'age_18','2026-12',true)", [officerU]);
@@ -219,6 +220,73 @@ async function expectValue(db, name, sql, params, check) {
   await expectError(db, 'a buying business has no manager', "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'manager')", [buyerO, officerU], /does not fit/);
   await expectOk(db, 'a seller may hold the buying roles', "INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1,$2,'accountant')", [sellerO, officerU]);
   await expectError(db, 'a role change is checked too', "UPDATE identity.memberships SET role = 'approver' WHERE organisation_id = $1 AND user_id = $2", [sellerO, officerU], /does not fit/);
+
+
+  // ---- verification, documents and suspension (13_verification.sql, ADR 0008)
+  const adminU = (await q("INSERT INTO identity.users (phone_e164, full_name) VALUES ('+250788000005','Admin') RETURNING id"))[0].id;
+  await q("INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, 'admin')", [adminU]);
+  const vSeller = (await q("INSERT INTO identity.organisations (kind, is_seller, seller_tier, legal_name) VALUES ('business', true, 'starter', 'Verify Seller Ltd') RETURNING id"))[0].id;
+  const vBuyer = (await q("INSERT INTO identity.organisations (kind, legal_name) VALUES ('business', 'Verify Buyer Ltd') RETURNING id"))[0].id;
+  const orgStatus = async (id) => (await q("SELECT verification_status AS s FROM identity.organisations WHERE id = $1", [id]))[0].s;
+  await expectError(db, 'a seller is verified at the full level', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'basic')", [vSeller], /does not fit/);
+  await expectError(db, 'a business buyer is verified at the basic level', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'full')", [vBuyer], /does not fit/);
+  const vCase = (await q("INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'full') RETURNING id, due_at - submitted_at AS sla", [vSeller]))[0];
+  await expectValue(db, 'the due time is the service level from settings (24 h)', "SELECT $1::interval = interval '24 hours' AS ok", [vCase.sla], v => v.ok === true);
+  if ((await orgStatus(vSeller)) === 'pending') ok('organisation status is pending after submit'); else bad('organisation status is pending after submit', await orgStatus(vSeller));
+  await expectError(db, 'one open case per organisation', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'full')", [vSeller], /pending|duplicate key/);
+  await expectError(db, 'only a verification officer decides', "UPDATE identity.verification_cases SET status = 'rejected', decision_reason = 'x', decided_by = $2 WHERE id = $1", [vCase.id, adminU], /only a verification officer/);
+  await expectError(db, 'asking for information needs a reason', "UPDATE identity.verification_cases SET status = 'needs_info', decided_by = $2 WHERE id = $1", [vCase.id, officerU], /written reason/);
+  await expectError(db, 'approval needs every required document', "UPDATE identity.verification_cases SET status = 'approved', decided_by = $2 WHERE id = $1", [vCase.id, officerU], /missing registration, tin, owner_id, premises_photo, shop_location/);
+  await expectOk(db, 'an officer asks for more information', "UPDATE identity.verification_cases SET status = 'needs_info', decided_by = $2, decision_reason = 'Upload a clearer owner ID.' WHERE id = $1", [vCase.id, officerU]);
+  await expectError(db, 'an upload starts quarantined', "INSERT INTO identity.documents (case_id, doc_type, storage_key, sha256, scan_status) VALUES ($1, 'tin', 'k', 'h', 'clean')", [vCase.id], /starts quarantined/);
+  const docs = {};
+  for (const t of ['registration', 'tin', 'owner_id', 'premises_photo']) {
+    docs[t] = (await q("INSERT INTO identity.documents (case_id, doc_type, storage_key, sha256) VALUES ($1, $2, 'quarantine/' || $2, 'h') RETURNING id", [vCase.id, t]))[0].id;
+  }
+  await expectError(db, 'a clean document must be encrypted', "UPDATE identity.documents SET scan_status = 'clean', checked_at = now() WHERE id = $1", [docs.tin], /documents_clean_is_encrypted/);
+  await expectError(db, 'a refused document must say why', "UPDATE identity.documents SET scan_status = 'refused', checked_at = now() WHERE id = $1", [docs.tin], /documents_refusal_explained/);
+  for (const t of Object.keys(docs)) {
+    await q("UPDATE identity.documents SET scan_status = 'clean', checked_at = now(), data_key_enc = '\\x01', key_version = 1, storage_key = 'documents/' || id WHERE id = $1", [docs[t]]);
+  }
+  await expectError(db, 'a checked document cannot change', "UPDATE identity.documents SET storage_key = 'elsewhere' WHERE id = $1", [docs.tin], /cannot change/);
+  await expectValue(db, 'a quarantined upload does not count; the shop location is still missing', 'SELECT identity.missing_documents($1) AS m', [vCase.id], v => JSON.stringify(v.m) === '["shop_location"]');
+  await expectError(db, 'a case waiting for information cannot be approved before resubmission', "UPDATE identity.verification_cases SET status = 'approved', decided_by = $2 WHERE id = $1", [vCase.id, officerU], /cannot go from needs_info to approved/);
+  await q("UPDATE identity.organisations SET district = 'Gasabo', sector = 'Remera' WHERE id = $1", [vSeller]);
+  await q("UPDATE identity.verification_cases SET status = 'pending' WHERE id = $1", [vCase.id]);
+  await expectValue(db, 'resubmission clears the request and restarts the clock', 'SELECT decided_by IS NULL AND decision_reason IS NULL AND due_at > now() + interval \'23 hours\' AS ok FROM identity.verification_cases WHERE id = $1', [vCase.id], v => v.ok === true);
+  await expectOk(db, 'an officer approves a complete case', "UPDATE identity.verification_cases SET status = 'approved', decided_by = $2 WHERE id = $1", [vCase.id, officerU]);
+  await expectValue(db, 'approval stores the officer and the time (TC-PLT-07)', 'SELECT decided_by = $2 AND decided_at IS NOT NULL AS ok FROM identity.verification_cases WHERE id = $1', [vCase.id, officerU], v => v.ok === true);
+  if ((await orgStatus(vSeller)) === 'verified') ok('approval makes the organisation verified'); else bad('approval makes the organisation verified', await orgStatus(vSeller));
+  await expectError(db, 'a decided case never changes', "UPDATE identity.verification_cases SET status = 'rejected', decision_reason = 'x', decided_by = $2 WHERE id = $1", [vCase.id, officerU], /decided case cannot change/);
+  await expectError(db, 'no documents join a decided case', "INSERT INTO identity.documents (case_id, doc_type, storage_key, sha256) VALUES ($1, 'tin', 'k', 'h')", [vCase.id], /open case only/);
+  await expectValue(db, 'the case history lists every step', 'SELECT string_agg(action, \',\' ORDER BY id) AS a FROM identity.verification_case_events WHERE case_id = $1', [vCase.id], v => v.a === 'submitted,info_requested,resubmitted,approved');
+  await expectError(db, 'case history is append-only', 'DELETE FROM identity.verification_case_events WHERE case_id = $1', [vCase.id], /append-only/);
+  await expectError(db, 'a verified organisation cannot open another case', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'full')", [vSeller], /while the organisation is verified/);
+
+  // Suspension (FR-PLT-13): admins only, with a reason; restore returns to the status before.
+  await expectError(db, 'only an admin suspends', 'SELECT identity.suspend_organisation($1, $2, $3)', [vSeller, 'Fraud report', officerU], /only an admin/);
+  await expectError(db, 'a suspension needs a reason', 'SELECT identity.suspend_organisation($1, $2, $3)', [vSeller, '  ', adminU], /written reason/);
+  await expectError(db, 'a suspended status must be recorded with its reason', "UPDATE identity.organisations SET verification_status = 'suspended' WHERE id = $1", [vSeller], /organisations_suspension_recorded/);
+  await expectValue(db, 'an admin suspends an organisation', 'SELECT identity.suspend_organisation($1, $2, $3) AS done', [vSeller, 'Fraud report under review', adminU], v => v.done === true);
+  await expectValue(db, 'suspending twice changes nothing', 'SELECT identity.suspend_organisation($1, $2, $3) AS done', [vSeller, 'again', adminU], v => v.done === false);
+  await expectValue(db, 'a suspended organisation remembers its status', "SELECT verification_status || '/' || status_before_suspension AS s FROM identity.organisations WHERE id = $1", [vSeller], v => v.s === 'suspended/verified');
+  await expectValue(db, 'a suspended seller fails the verification lock', 'SELECT platform.org_is_verified_seller($1) AS v', [vSeller], v => v.v === false);
+  await expectValue(db, 'an admin restores the organisation', 'SELECT identity.restore_organisation($1, $2, $3) AS done', [vSeller, 'Report not upheld', adminU], v => v.done === true);
+  await expectValue(db, 'restore returns to verified and clears the suspension', "SELECT verification_status || coalesce(suspension_reason, '') AS s FROM identity.organisations WHERE id = $1", [vSeller], v => v.s === 'verified');
+  const rejCase = (await q("INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'basic') RETURNING id", [vBuyer]))[0].id;
+  await q('SELECT identity.suspend_organisation($1, $2, $3)', [vBuyer, 'Payment dispute', adminU]);
+  await expectOk(db, 'an officer decides a case while the organisation is suspended', "UPDATE identity.verification_cases SET status = 'rejected', decision_reason = 'TIN does not match', decided_by = $2 WHERE id = $1", [rejCase, officerU]);
+  await expectValue(db, 'a decision while suspended waits for the restore', "SELECT verification_status || '/' || status_before_suspension AS s FROM identity.organisations WHERE id = $1", [vBuyer], v => v.s === 'suspended/rejected');
+  await expectError(db, 'a suspended organisation cannot open a case', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'basic')", [vBuyer], /while the organisation is suspended/);
+  await q('SELECT identity.restore_organisation($1, $2, $3)', [vBuyer, 'Dispute settled', adminU]);
+  await expectOk(db, 'a rejected organisation may open a new case', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'basic')", [vBuyer]);
+  await expectError(db, 'an admin cannot suspend their own account', 'SELECT identity.suspend_user($1, $2, $1)', [adminU, 'test'], /their own account/);
+  await q('SELECT identity.suspend_user($1, $2, $3)', [shopperU, 'Abusive messages to sellers', adminU]);
+  await expectValue(db, 'an admin suspends a person, with the reason', 'SELECT status, suspension_reason AS r FROM identity.users WHERE id = $1', [shopperU], v => v.status === 'suspended' && v.r === 'Abusive messages to sellers');
+  await q('SELECT identity.restore_user($1, $2, $3)', [shopperU, 'Apology accepted', adminU]);
+  await expectValue(db, 'and restores them', "SELECT status || coalesce(suspension_reason, '') AS s FROM identity.users WHERE id = $1", [shopperU], v => v.s === 'active');
+  await expectValue(db, 'every suspension and restore is kept with its reason', "SELECT count(*)::int AS n FROM identity.suspensions WHERE reason <> ''", [], v => v.n === 6);
+  await expectError(db, 'the suspension history is append-only', 'UPDATE identity.suspensions SET reason = $1', ['changed'], /append-only/);
 
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).

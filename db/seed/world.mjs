@@ -46,27 +46,28 @@ export const STAFF = [
 //   verified:  approved `ageDays` ago
 //   pending:   submitted a few hours ago, inside the 24-hour service level
 //   rejected:  decided with a written reason
-//   suspended: approved, later suspended
+//   suspended: approved, later suspended by an admin
+// Levels follow ADR 0008: full for sellers and enterprises, basic for business buyers.
 //   unverified: never submitted
 // trust: 'recent' or 'decayed' (events about two years old, so the score has faded).
 export const ORGANISATIONS = [
   // Sellers
   { key: 'ikaze', kind: 'business', seller: 'growth', legal: 'Ikaze Hardware Ltd', trade: 'Ikaze Hardware', district: 'Nyarugenge', sector: 'Nyarugenge', status: 'verified', level: 'full', ageDays: 120, trust: 'recent',
     members: [['ikaze_owner', 'owner'], ['ikaze_manager', 'manager'], ['ikaze_clerk', 'stock_clerk'], ['ikaze_finance', 'finance']] },
-  { key: 'isoko', kind: 'business', seller: 'starter', legal: 'Isoko Fresh Foods Ltd', trade: 'Isoko Fresh', district: 'Gasabo', sector: 'Kimironko', status: 'verified', level: 'basic', ageDays: 45, trust: 'recent',
+  { key: 'isoko', kind: 'business', seller: 'starter', legal: 'Isoko Fresh Foods Ltd', trade: 'Isoko Fresh', district: 'Gasabo', sector: 'Kimironko', status: 'verified', level: 'full', ageDays: 45, trust: 'recent',
     members: [['isoko_owner', 'owner']] },
   { key: 'umucyo', kind: 'business', seller: 'pro', legal: 'Umucyo Electronics Ltd', trade: 'Umucyo Electronics', district: 'Gasabo', sector: 'Remera', status: 'verified', level: 'full', ageDays: 760, trust: 'decayed',
     members: [['umucyo_owner', 'owner']] },
   { key: 'kacyiru', kind: 'business', seller: 'growth', legal: 'Kacyiru Catering Supplies Ltd', trade: 'Kacyiru Catering', district: 'Gasabo', sector: 'Kacyiru', status: 'verified', level: 'full', ageDays: 200, trust: 'recent',
     members: [['supplier', 'owner']] },
-  { key: 'gikondo', kind: 'business', seller: 'starter', legal: 'Gikondo Office Supplies Ltd', trade: 'Gikondo Office', district: 'Kicukiro', sector: 'Gikondo', status: 'pending', level: 'basic',
+  { key: 'gikondo', kind: 'business', seller: 'starter', legal: 'Gikondo Office Supplies Ltd', trade: 'Gikondo Office', district: 'Kicukiro', sector: 'Gikondo', status: 'pending', level: 'full',
     members: [['gikondo_owner', 'owner']] },
   { key: 'textiles', kind: 'business', seller: 'starter', legal: 'Nyamirambo Textiles Ltd', trade: 'Nyamirambo Textiles', district: 'Nyarugenge', sector: 'Nyamirambo', status: 'unverified',
     members: [['textiles_owner', 'owner']] },
-  { key: 'kanombe', kind: 'business', seller: 'starter', legal: 'Kanombe Building Materials Ltd', trade: 'Kanombe Building', district: 'Kicukiro', sector: 'Kanombe', status: 'rejected', level: 'basic',
+  { key: 'kanombe', kind: 'business', seller: 'starter', legal: 'Kanombe Building Materials Ltd', trade: 'Kanombe Building', district: 'Kicukiro', sector: 'Kanombe', status: 'rejected', level: 'full',
     reason: 'The TIN on the application does not match the registration certificate.',
     members: [['kanombe_owner', 'owner']] },
-  { key: 'muhima', kind: 'business', seller: 'starter', legal: 'Muhima Beauty Ltd', trade: 'Muhima Beauty', district: 'Nyarugenge', sector: 'Muhima', status: 'suspended', level: 'basic', ageDays: 400, trust: 'recent',
+  { key: 'muhima', kind: 'business', seller: 'starter', legal: 'Muhima Beauty Ltd', trade: 'Muhima Beauty', district: 'Nyarugenge', sector: 'Muhima', status: 'suspended', level: 'full', ageDays: 400, trust: 'recent',
     reason: 'Repeated listings of products without the required authorisation.',
     members: [['muhima_owner', 'owner']] },
   // Business buyer

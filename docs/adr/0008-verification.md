@@ -38,6 +38,14 @@ Proposed and not yet confirmed. Each is built this way unless changed:
 - `expires_on` is recorded. Automatic suspension on expiry (Architecture 4.3) waits for the background worker.
 - The malware scanner is ClamAV, run as a container locally and in staging.
 
+How the database holds it (migration 13):
+- **The organisation's status follows its case.** Submitting makes it `pending`, approval `verified`, rejection `rejected`. A case goes from `pending` to `needs_info`, `approved` or `rejected`, and from `needs_info` back to `pending` or to `rejected`. A decided case never changes. One open case per organisation. A case can be submitted only while the organisation is unverified or rejected, at the level that fits it.
+- **Decisions.** Only a verification officer decides. A rejection or a request for information carries a written reason. The officer and the time are stored (TC-PLT-07). Approval needs every required item (`identity.missing_documents`): this is proposed, because the Architecture calls the completeness checks "aids". The steps are kept in the append-only `identity.verification_case_events`.
+- **Documents.** A document starts `quarantined` and changes once, to `clean` (it must then carry its wrapped data key and key version) or to `refused` (it must say why). Only clean documents count, and documents join open cases only.
+- **Suspension.** It goes through `identity.suspend_organisation`, `restore_organisation`, `suspend_user` and `restore_user`. Each needs an admin and a reason, and each is kept in the append-only `identity.suspensions`. A decision made while an organisation is suspended becomes the status it returns to. An admin cannot suspend their own account.
+- **Access.** Cases, documents and the case history are visible to the organisation's owner only (DB spec 11.1 Caller "Owner"). Other members see the status on the organisation. Officers and admins work through staff routes, which run as `app_service`.
+- **Seed data.** Sellers now use the `full` level, and statuses come from cases and suspensions.
+
 ## Consequences
 
 - Two routes are added to `docs/api/additions.json`: user suspension and resubmission.

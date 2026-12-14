@@ -313,6 +313,52 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
   await expectCount('after accepting, the membership is active',
     "SELECT 1 FROM identity.memberships WHERE id = $1 AND status = 'active'", [inv.membership_id], 1);
 
+
+  // ---------------------------------------------------------------- verification (13_verification.sql, ADR 0008)
+  // Cases and documents belong to the owner (DB spec 11.1 Caller "Owner"); officers work as app_service.
+  await as(null);
+  const uCM = await user('+250788100021', 'Unverified seller manager');
+  const uO = await user('+250788100022', 'Officer');
+  await q("INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, 'verification_officer')", [uO]);
+  await member(C, uCM, 'manager');
+  await as('app_user', C, uCM);
+  await expectRefused('a manager cannot submit a verification case', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'full')", [C]);
+  await as('app_user', C, uC);
+  await expectRefused('an owner cannot submit a case already decided', "INSERT INTO identity.verification_cases (organisation_id, level, status, decided_by, decided_at) VALUES ($1, 'full', 'approved', $2, now())", [C, uO]);
+  await expectRefused('an owner cannot submit a case for another organisation', "INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'basic')", [BU]);
+  const cCase = await one("INSERT INTO identity.verification_cases (organisation_id, level) VALUES ($1, 'full') RETURNING id", [C]);
+  await expectWorks('the owner uploads a document to their case', "INSERT INTO identity.documents (case_id, doc_type, storage_key, sha256) VALUES ($1, 'tin', 'quarantine/x', 'h')", [cCase.id]);
+  await expectCount('the owner sees their case', 'SELECT 1 FROM identity.verification_cases WHERE id = $1', [cCase.id], 1);
+  await expectCount('the owner sees their documents', 'SELECT 1 FROM identity.documents WHERE case_id = $1', [cCase.id], 1);
+  await expectCount('the owner sees the case history', 'SELECT 1 FROM identity.verification_case_events WHERE case_id = $1', [cCase.id], 1);
+  const miss = await one('SELECT identity.missing_documents($1) AS m', [cCase.id]);
+  if (Array.isArray(miss.m) && miss.m.includes('tin')) ok('the owner sees what is missing (a quarantined upload does not count)'); else bad('the owner sees what is missing', JSON.stringify(miss));
+  await expectRefused('the owner cannot decide their own case', "UPDATE identity.verification_cases SET status = 'approved', decided_by = $2 WHERE id = $1", [cCase.id, uO]);
+  await expectRefused('the owner cannot mark an upload clean', "UPDATE identity.documents SET scan_status = 'clean' WHERE case_id = $1", [cCase.id]);
+  await expectRefused('the owner cannot set the organisation verified', "UPDATE identity.organisations SET verification_status = 'verified' WHERE id = $1", [C]);
+  await expectRefused('the owner cannot suspend or restore', 'SELECT identity.restore_organisation($1, $2, $3)', [C, 'x', uC]);
+  await expectRefused('the owner cannot read the suspension history', 'SELECT * FROM identity.suspensions');
+  const early = await one('SELECT identity.resubmit_case($1) AS done', [cCase.id]);
+  if (early.done === false) ok('a pending case cannot be resubmitted'); else bad('a pending case cannot be resubmitted', 'resubmitted');
+  await as('app_user', C, uCM);
+  await expectCount('a manager does not see the case', 'SELECT 1 FROM identity.verification_cases WHERE id = $1', [cCase.id], 0);
+  await expectCount('a manager does not see the documents', 'SELECT 1 FROM identity.documents WHERE case_id = $1', [cCase.id], 0);
+  await expectCount('a manager sees the organisation status', "SELECT 1 FROM identity.organisations WHERE id = $1 AND verification_status = 'pending'", [C], 1);
+  await expectRefused('a manager cannot upload a document', "INSERT INTO identity.documents (case_id, doc_type, storage_key, sha256) VALUES ($1, 'tin', 'quarantine/y', 'h')", [cCase.id]);
+  await as('app_user', B, uB);
+  await expectCount("another seller's owner sees none of it", 'SELECT 1 FROM identity.verification_cases WHERE id = $1', [cCase.id], 0);
+  await expectCount("another seller's owner sees no documents", 'SELECT 1 FROM identity.documents WHERE case_id = $1', [cCase.id], 0);
+  await expectCount("another seller's owner sees no history", 'SELECT 1 FROM identity.verification_case_events WHERE case_id = $1', [cCase.id], 0);
+  await expectCount('another owner learns nothing from the missing list', 'SELECT 1 FROM (SELECT identity.missing_documents($1) AS m) t WHERE cardinality(m) > 0', [cCase.id], 0);
+  await as('app_service');
+  await expectWorks('an officer (as app_service) asks for more information',
+    "UPDATE identity.verification_cases SET status = 'needs_info', decided_by = $2, decision_reason = 'The TIN is not readable.' WHERE id = $1", [cCase.id, uO]);
+  await as('app_user', C, uCM);
+  const notOwner = await one('SELECT identity.resubmit_case($1) AS done', [cCase.id]);
+  if (notOwner.done === false) ok('a manager cannot resubmit'); else bad('a manager cannot resubmit', 'resubmitted');
+  await as('app_user', C, uC);
+  const resub = await one('SELECT identity.resubmit_case($1) AS done', [cCase.id]);
+  if (resub.done === true) ok('the owner resubmits after a request for information'); else bad('the owner resubmits', 'refused');
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }

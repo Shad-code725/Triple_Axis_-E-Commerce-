@@ -86,7 +86,7 @@ describe('sign-in', () => {
     const u = await signUp();
     const wrongPassword = await login({ phone: u.phone, password: 'not the password' }).expect(401);
     const unknown = await login({ phone: '+250789999990', password: PASSWORD }).expect(401);
-    await testDb.db.query(`UPDATE identity.users SET status = 'suspended' WHERE id = $1`, [u.id]);
+    await testDb.db.query(`UPDATE identity.users SET status = 'suspended', suspended_at = now(), suspended_by = $1, suspension_reason = 'test' WHERE id = $1`, [u.id]);
     const suspended = await login({ phone: u.phone, password: PASSWORD }).expect(401);
     for (const res of [wrongPassword, unknown, suspended]) {
       expect(res.body.code).toBe('unauthenticated');

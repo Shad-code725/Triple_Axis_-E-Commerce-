@@ -78,8 +78,9 @@ export async function seed(db, { now = new Date() } = {}) {
       `INSERT INTO identity.organisations (id, kind, is_seller, seller_tier, legal_name, trade_name, district, sector,
          verification_status, verified_at, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+      // Every organisation starts unverified; its cases and any suspension set the status (migration 13).
       [id, o.kind, o.seller !== undefined, o.seller ?? null, o.legal, o.trade, o.district, o.sector,
-        o.status, wasVerified ? at(o.ageDays) : null, at((o.ageDays ?? 30) + 10)],
+        'unverified', null, at((o.ageDays ?? 30) + 10)],
     );
     for (const [member, role] of o.members) {
       await q(`INSERT INTO identity.memberships (id, organisation_id, user_id, role, status, created_at) VALUES ($1, $2, $3, $4, 'active', $5)`,
@@ -102,7 +103,10 @@ export async function seed(db, { now = new Date() } = {}) {
         [caseId, id, o.level, at(6), at(5), at(5.5), user.officer, o.reason]);
       await audit('officer', 'organisation.rejected', id, { level: o.level, case_id: caseId, reason: o.reason });
     }
-    if (o.status === 'suspended') await audit('admin', 'organisation.suspended', id, { reason: o.reason });
+    if (o.status === 'suspended') {
+      await q(`SELECT identity.suspend_organisation($1, $2, $3)`, [id, o.reason, user.admin]);
+      await audit('admin', 'organisation.suspended', id, { reason: o.reason });
+    }
 
     // Trust events, then the score the schema computes from them with its decay (FR-PLT trust decay).
     if (o.trust !== undefined) {

@@ -164,9 +164,9 @@ describe('roles from the database (FR-PLT-04)', () => {
   it('ends every session of a suspended user', async () => {
     const one = await signIn(BEN);
     const two = await signIn(BEN);
-    await testDb.db.query(`UPDATE identity.users SET status = 'suspended' WHERE id = $1`, [BEN]);
+    await testDb.db.query(`UPDATE identity.users SET status = 'suspended', suspended_at = now(), suspended_by = $1, suspension_reason = 'test' WHERE id = $1`, [BEN]);
     await get(one, 'test/me').expect(401);
-    await testDb.db.query(`UPDATE identity.users SET status = 'active' WHERE id = $1`, [BEN]);
+    await testDb.db.query(`UPDATE identity.users SET status = 'active', suspended_at = NULL, suspended_by = NULL, suspension_reason = NULL WHERE id = $1`, [BEN]);
     await get(two, 'test/me').expect(401);
   });
 
