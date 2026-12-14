@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       </p>
       <p className="text-sm">
         New to Mercado Atlas?{' '}
-        <Link href="/sign-up" className="underline">
+        <Link href="/start" className="underline">
           Create an account
         </Link>
       </p>

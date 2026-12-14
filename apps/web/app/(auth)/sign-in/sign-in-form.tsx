@@ -6,6 +6,7 @@ import { Alert, Button, Field, SecondaryButton } from '../../../components/form'
 import { value } from '../../../lib/form-data';
 import { api, fieldMessage, type Problem, summary } from '../../../lib/api';
 import { contactOf } from '../../../lib/contact';
+import { homeFor, type Me } from '../../../lib/me';
 
 type Step =
   | { kind: 'password' }
@@ -15,14 +16,19 @@ type Step =
 
 type LoginAnswer = { csrf_token: string } | { second_factor: 'required' | 'setup_required'; ticket: string };
 
-export function SignInForm({ next, registered }: { next: string; registered: boolean }) {
+export function SignInForm({ next, registered }: { next: string | null; registered: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>({ kind: 'password' });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [local, setLocal] = useState<string | undefined>();
 
-  const done = () => router.replace(next);
+  // A page that asked for sign-in wins; otherwise the account's own home, or its verification page.
+  const done = async () => {
+    if (next !== null) return router.replace(next);
+    const me = await api<Me>('GET', 'me');
+    router.replace(me.ok ? homeFor(me.data) : '/');
+  };
 
   async function password(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -35,7 +41,7 @@ export function SignInForm({ next, registered }: { next: string; registered: boo
     const res = await api<LoginAnswer>('POST', 'auth/login', { ...contact, password: value(f, 'password') });
     setBusy(false);
     if (!res.ok) return setProblem(res.problem);
-    if ('csrf_token' in res.data) return done();
+    if ('csrf_token' in res.data) return void done();
     if (res.data.second_factor === 'required') return setStep({ kind: 'code', ticket: res.data.ticket, recovery: false });
     const ticket = res.data.ticket;
     setStep({ kind: 'setup', ticket, secret: null, uri: null });
@@ -57,7 +63,7 @@ export function SignInForm({ next, registered }: { next: string; registered: boo
       if (res.problem.status === 401 && /Sign in again/.test(res.problem.detail)) setStep({ kind: 'password' });
       return;
     }
-    done();
+    await done();
   }
 
   async function confirm(e: FormEvent<HTMLFormElement>, s: Extract<Step, { kind: 'setup' }>) {
@@ -132,7 +138,7 @@ export function SignInForm({ next, registered }: { next: string; registered: boo
             <li key={c}>{c}</li>
           ))}
         </ul>
-        <SecondaryButton onClick={done}>I have saved them, continue</SecondaryButton>
+        <SecondaryButton onClick={() => void done()}>I have saved them, continue</SecondaryButton>
       </div>
     );
   }

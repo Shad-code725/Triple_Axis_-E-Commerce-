@@ -52,3 +52,11 @@ How the database holds it (migration 13):
 - A second encryption key joins the secret store, beside `mfa-key` (ADR 0006).
 - An upload is not part of a case until it has passed the checks. A failed check is shown to the owner with its reason.
 - ClamAV needs a container in the local environment and in staging, and its signature updates need network access.
+
+## Where the person meets it (web)
+
+Added at the product owner's request after task 1, with no change to the SRS rules:
+- `/` is a public landing page; the shop placeholder moves to `/shop`.
+- Sign-up is two steps: `/start` chooses one of the four account types (FR-PLT-01), then `/sign-up?type=…` asks for the details that type needs (NFR-CMP-04). A missing or unknown type goes back to `/start`.
+- After sign-in without a page asked for, the owner of an organisation that is not verified goes to `/get-verified`, which shows the status and the documents above for that type. Others go to the home of their side: `/shop`, `/business`, `/console` or `/enterprise`; staff to `/admin`. A `next` page on this site still wins.
+- `/get-verified` says plainly that upload is not open until tasks 4 and 8 ship, rather than showing a form that does nothing.

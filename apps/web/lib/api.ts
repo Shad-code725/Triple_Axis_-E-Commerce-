@@ -86,6 +86,7 @@ export function summary(problem: Problem): string {
 }
 
 // Only a path on this site, so a crafted link cannot send someone elsewhere after sign-in.
-export function safeNext(next: string | undefined | null): string {
-  return typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/';
+// Null when no usable page was asked for, so the caller can choose the landing page.
+export function safeNext(next: string | undefined | null): string | null {
+  return typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : null;
 }

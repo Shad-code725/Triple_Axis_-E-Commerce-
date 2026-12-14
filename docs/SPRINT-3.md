@@ -12,6 +12,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
    - English only; translation is FR-PLT-06, R2.
    - The e2e checks gain an automated accessibility scan (axe) alongside the 360 px and 44 px checks.
    - The look is shown for approval before it is built.
+   - Added after task 1 at the product owner's request: a landing page at `/` and a two-step sign-up. Step 1 (`/start`) chooses the account type (FR-PLT-01), step 2 (`/sign-up?type=…`) creates the account. After sign-in, an owner whose organisation is not verified lands on `/get-verified`, which lists the documents for that type (ADR 0008); everyone else goes to the home of their side. The shop placeholder moves to `/shop`. Upload on `/get-verified` arrives with tasks 4 and 8.
 2. **Migration 13, verification.**
    - Document scan state: quarantined, clean or refused.
    - The organisation status follows the case: submit makes it pending, approve verified, reject rejected.

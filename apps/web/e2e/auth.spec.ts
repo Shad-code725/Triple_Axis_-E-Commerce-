@@ -7,17 +7,18 @@ import { codeSentTo, e164, grantAdmin, newPhone, PASSWORD, registerByApi, signIn
 // The form's own error box; Next's route announcer is also role="alert".
 const alertOn = (page: Page) => page.locator('[role=alert]:not(#__next-route-announcer__)');
 
-async function fillSignUp(page: Page, phone: string, accountType = 'Shopper') {
-  await page.getByRole('radio', { name: new RegExp(`^${accountType}`) }).check();
+// Step 2 of sign-up, for the account type chosen in step 1.
+async function fillSignUp(page: Page, phone: string, accountType: 'shopper' | 'seller' = 'shopper') {
+  await page.goto(`/sign-up?type=${accountType}`);
   await page.getByLabel('Your name').fill('Aline Mukamana');
-  if (accountType !== 'Shopper') await page.getByLabel('Business or organisation name').fill('Duka Ltd');
+  if (accountType !== 'shopper') await page.getByLabel('Business or organisation name').fill('Duka Ltd');
   await page.getByLabel('Mobile number', { exact: true }).fill(phone);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
 }
 
 test.describe('sign-up (NFR-CMP-01, NFR-CMP-02, NFR-CMP-10)', () => {
   test('shows the privacy notice, records the consents, and checks the phone', async ({ page }) => {
-    await page.goto('/sign-up');
+    await page.goto('/sign-up?type=shopper');
     const notice = page.getByRole('region', { name: 'Privacy notice' });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText('Version draft');
@@ -29,6 +30,7 @@ test.describe('sign-up (NFR-CMP-01, NFR-CMP-02, NFR-CMP-10)', () => {
 
     const phone = newPhone();
     await fillSignUp(page, phone);
+    await expect(page.getByText('Account type: Shopper')).toBeVisible();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText('You need to accept the terms and the privacy notice')).toBeVisible();
     await expect(page.getByText('Accounts are for people aged 18 and over.')).toBeVisible();
@@ -48,7 +50,8 @@ test.describe('sign-up (NFR-CMP-01, NFR-CMP-02, NFR-CMP-10)', () => {
 
     await page.getByRole('link', { name: 'Sign in' }).click();
     await signInWithPassword(page, phone);
-    await expect(page).toHaveURL(/\/$/);
+    // A shopper has no business checks and lands in the shop.
+    await expect(page).toHaveURL(/\/shop$/);
     // NFR-CMP-01: terms, privacy and the 18+ declaration at the version shown; no marketing row, as none
     // was chosen.
     const consents = await page.request.get('/api/v1/me/consents');
@@ -61,30 +64,30 @@ test.describe('sign-up (NFR-CMP-01, NFR-CMP-02, NFR-CMP-10)', () => {
   });
 
   test('asks only for what the account type needs (NFR-CMP-04)', async ({ page }) => {
-    await page.goto('/sign-up');
+    await page.goto('/sign-up?type=shopper');
+    await expect(page.getByLabel('Your name')).toBeVisible();
     await expect(page.getByLabel('Business or organisation name')).toHaveCount(0);
-    await page.getByRole('radio', { name: /^Seller/ }).check();
+    await page.goto('/sign-up?type=seller');
     await expect(page.getByLabel('Business or organisation name')).toBeVisible();
     // No date of birth, address or ID number: the 18+ declaration is a tick box.
     await expect(page.getByLabel(/birth|address|national id/i)).toHaveCount(0);
-    await expect(page.locator('input:not([type=radio]):not([type=checkbox])')).toHaveCount(5);
+    await expect(page.locator('input:not([type=checkbox])')).toHaveCount(5);
   });
 
   test('records a marketing choice only when one is made, and refuses a number already in use', async ({ page }) => {
     const phone = newPhone();
-    await page.goto('/sign-up');
-    await fillSignUp(page, phone, 'Seller');
+    await fillSignUp(page, phone, 'seller');
     await page.getByLabel(/I accept the/).check();
     await page.getByLabel('I am 18 or older.').check();
     await page.getByLabel('Send me offers by SMS.').check();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/verify-phone$/);
     await signInWithPassword(page, phone);
-    await expect(page).toHaveURL(/\/$/);
+    // The owner of a seller that is not verified yet goes to the verification page (ADR 0008).
+    await expect(page).toHaveURL(/\/get-verified$/);
     const rows = ((await (await page.request.get('/api/v1/me/consents')).json()) as { data: Array<{ purpose: string }> }).data;
     expect(rows.map((r) => r.purpose).sort()).toEqual(['age_18', 'marketing_sms', 'privacy', 'terms']);
 
-    await page.goto('/sign-up');
     await fillSignUp(page, phone);
     await page.getByLabel(/I accept the/).check();
     await page.getByLabel('I am 18 or older.').check();
@@ -106,7 +109,7 @@ test.describe('sign-in', () => {
     await expect(page).toHaveURL(/\/console$/);
     await page.context().clearCookies();
     await signInWithPassword(page, phone, '//evil.example/');
-    await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/$/);
+    await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/shop$/);
   });
 
   test('asks for the authenticator code, or a recovery code, once one is set up (NFR-SEC-03)', async ({ page, request }) => {
@@ -126,14 +129,14 @@ test.describe('sign-in', () => {
     await expect(alertOn(page)).toHaveText('The code is wrong.');
     await page.getByLabel('Code from your app').fill(totp(setup.secret));
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/get-verified$/);
 
     await page.context().clearCookies();
     await signInWithPassword(page, phone);
     await page.getByRole('button', { name: 'Use a recovery code instead' }).click();
     await page.getByLabel('Recovery code').fill(recovery[0] ?? '');
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/get-verified$/);
   });
 
   test('an admin with no authenticator sets one up before getting in (TC-NFR-SEC-03)', async ({ page, request }) => {
@@ -173,7 +176,7 @@ test.describe('password reset (FR-PLT-03)', () => {
     await expect(alertOn(page)).toHaveText('The phone, email or password is wrong.');
     await page.getByLabel('Password').fill('a brand new password');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/shop$/);
   });
 });
 
@@ -181,7 +184,7 @@ test.describe('password reset (FR-PLT-03)', () => {
 // sentence (the terms link in the consent label) are exempt, as in WCAG 2.5.8.
 test.describe('360 px layout (FR-INT-01, TC-INT-01)', () => {
   test.use({ viewport: { width: 360, height: 740 } });
-  for (const path of ['/sign-up', '/sign-in', '/reset-password', '/verify-phone', '/privacy', '/terms']) {
+  for (const path of ['/', '/start', '/sign-up?type=seller', '/sign-in', '/reset-password', '/verify-phone', '/privacy', '/terms']) {
     test(path, async ({ page }) => {
       await page.goto(path);
       await expect(page.locator('h1, h2').first()).toBeAttached();

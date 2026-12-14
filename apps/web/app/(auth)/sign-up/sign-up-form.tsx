@@ -5,26 +5,17 @@ import { normaliseRwandanMobile, PASSWORD_LENGTH } from '@mercado-atlas/shared';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Alert, Button, Checkbox, Field } from '../../../components/form';
-import { RadioCard } from '../../../components/ui';
 import { PrivacyNotice } from '../../../components/privacy-notice';
 import { value } from '../../../lib/form-data';
 import { api, fieldMessage, type Problem, summary } from '../../../lib/api';
+import { type AccountType } from '../../../lib/account-types';
 import { PRIVACY_VERSION, TERMS_VERSION } from '../../../lib/privacy-notice';
-
-type AccountType = 'shopper' | 'business_buyer' | 'seller' | 'enterprise';
-
-const TYPES: Array<{ value: AccountType; label: string; hint: string }> = [
-  { value: 'shopper', label: 'Shopper', hint: 'I buy for myself.' },
-  { value: 'business_buyer', label: 'Business buyer', hint: 'I buy stock for a shop, restaurant or other business.' },
-  { value: 'seller', label: 'Seller', hint: 'I sell goods on Mercado Atlas.' },
-  { value: 'enterprise', label: 'Enterprise', hint: 'I buy for an organisation through requests for quotes.' },
-];
 
 // Only the fields sign-up needs (NFR-CMP-04): the organisation name only for the business types, no birth
 // date (the 18+ declaration stands in, NFR-CMP-10), marketing off unless chosen.
-export function SignUpForm() {
+// The account type was chosen in step 1 and comes in from the page.
+export function SignUpForm({ type }: { type: AccountType }) {
   const router = useRouter();
-  const [type, setType] = useState<AccountType>('shopper');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [local, setLocal] = useState<Record<string, string>>({});
@@ -81,12 +72,6 @@ export function SignUpForm() {
   return (
     <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
       {problem === null ? null : <Alert>{summary(problem)}</Alert>}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-semibold">Account type</legend>
-        {TYPES.map((t) => (
-          <RadioCard key={t.value} name="account_type" value={t.value} label={t.label} hint={t.hint} checked={type === t.value} onChange={() => setType(t.value)} />
-        ))}
-      </fieldset>
       <Field id="full_name" label="Your name" autoComplete="name" error={err('full_name')} />
       {type === 'shopper' ? null : <Field id="organisation_name" label="Business or organisation name" autoComplete="organization" error={err('organisation_name')} />}
       <Field id="phone" label="Mobile number" hint="MTN or Airtel. We send a code to check it." type="tel" inputMode="tel" autoComplete="tel" error={err('phone')} />

@@ -1,12 +1,15 @@
 # End-to-end tests
 
-Playwright tests that drive the sign-up, phone check, sign-in and reset screens in Chromium against a running API and web app (Sprint 2 task 8, ADR 0007 "Web screens").
+Playwright tests that drive the landing page, the two-step sign-up, the phone check, sign-in, reset and verification screens in Chromium against a running API and web app (Sprint 2 task 8, ADR 0007 "Web screens").
 
 | Test | Covers |
 |---|---|
 | sign-up | the privacy notice and its version (NFR-CMP-02), the consent rows written (NFR-CMP-01), marketing only when ticked (NFR-CMP-10), only the fields each account type needs (NFR-CMP-04), phone check (FR-PLT-02) |
 | sign-in | wrong password, `next` limited to this site, the authenticator and recovery-code steps, an admin's first authenticator (NFR-SEC-03, TC-NFR-SEC-03) |
 | password reset | a code by SMS sets a new password and the old one stops working (FR-PLT-03) |
+| landing and two-step sign-up | `/` leads to the account choice, a choice is required, step 2 carries the type and can change it, sign-up without a known type returns to step 1 (FR-PLT-01) |
+| verification page | after sign-in an unverified seller, enterprise or business buyer owner lands on `/get-verified` with the documents for its type and no upload yet; a shopper goes to `/shop`; signed out, it asks for sign-in and returns (FR-PLT-08, ADR 0008) |
+| accessibility | an axe WCAG 2.1 A and AA scan of every public screen at 1280 and 360 px, and of the verification page |
 | 360 px layout | no sideways scroll and controls at least 44 px tall on every screen (TC-INT-01) |
 
 ## Running
