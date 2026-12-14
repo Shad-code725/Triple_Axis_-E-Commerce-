@@ -27,6 +27,14 @@ resource "aws_secretsmanager_secret" "mfa_key" {
   kms_key_id  = aws_kms_key.main.arn
 }
 
+# The key that encrypts KYB documents and ID and TIN numbers (NFR-SEC-01, ADR 0008): 32 random bytes,
+# base64, read by the API as DOCUMENT_ENCRYPTION_KEY. Set by hand, so it is never in OpenTofu state.
+resource "aws_secretsmanager_secret" "document_key" {
+  name        = "${local.name}/document-key"
+  description = "AES-256 key for KYB documents and ID numbers in ${local.name}. Set by hand; rotating it needs DOCUMENT_KEY_VERSION raised and the lookup hashes recomputed."
+  kms_key_id  = aws_kms_key.main.arn
+}
+
 # The payments service keeps its own credentials (Architecture 1 and 5.1). Sandbox only outside
 # production (Architecture 8.1).
 resource "aws_secretsmanager_secret" "momo" {

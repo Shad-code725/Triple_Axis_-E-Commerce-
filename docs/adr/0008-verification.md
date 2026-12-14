@@ -46,9 +46,17 @@ How the database holds it (migration 13):
 - **Access.** Cases, documents and the case history are visible to the organisation's owner only (DB spec 11.1 Caller "Owner"). Other members see the status on the organisation. Officers and admins work through staff routes, which run as `app_service`.
 - **Seed data.** Sellers now use the `full` level, and statuses come from cases and suspensions.
 
+How the API holds it (task 3, `apps/api/src/documents`). Proposed points are marked:
+- **Upload URL (proposed route).** The spec has the client upload through a signed URL but names no route that issues one. `POST /uploads` (signed in) takes the purpose (`verification_document`), the content type and the size, and returns a URL valid for five minutes (`UPLOAD_URL_TTL_SECONDS`) with the type and exact length signed, so the store refuses any other file. The key is `<user id>/<random id>` in the quarantine bucket, so only the uploader can attach it.
+- **Limits (proposed).** PDF, JPEG or PNG, at most 10 MB (`DOCUMENT_MAX_BYTES`) and 50 megapixels for an image. Configuration, as DB spec 10.1 asks.
+- **The checks, in order.** Size; the SHA-256 the client sent, so `sha256` on the row is the file as uploaded; the type read from the file's first bytes, not its name; the ClamAV scan; for images, decode and encode again, which turns the photo upright and drops EXIF, XMP and IPTC, location included. PDFs are scanned but not rewritten. A failure is a refusal with a reason the owner reads; the scanner's signature name goes to the log only. If the scanner or the store cannot be reached, the file stays in quarantine and nothing passes.
+- **Encryption.** Each file gets its own AES-256-GCM data key. The data key is sealed with `DOCUMENT_ENCRYPTION_KEY` and stored as `data_key_enc` with `key_version`; the object's key in the documents bucket is the associated data of both. The stored object is the sealed file only. The quarantine copy is deleted, and the quarantine bucket forgets anything left after a day.
+- **ID and TIN numbers.** Sealed at field level under a key derived from the same application key, with the row and column as associated data. The keyed lookup hash (`tin_hash`) uses a second derived key, over the number with spaces and dashes removed. A new application key means recomputing the hashes.
+- **The officer's view (proposed route).** `GET /staff/documents/{id}/file`, for verification officers only, opens a clean document in the API. It is sent with `no-store`, `nosniff` and a sandboxing content security policy. Each view writes a `document.viewed` audit row (FR-PLT-45).
+
 ## Consequences
 
-- Two routes are added to `docs/api/additions.json`: user suspension and resubmission.
+- Routes are added to `docs/api/additions.json`: `POST /uploads` and `GET /staff/documents/{id}/file` (task 3); user suspension and resubmission come with their tasks.
 - A second encryption key joins the secret store, beside `mfa-key` (ADR 0006).
 - An upload is not part of a case until it has passed the checks. A failed check is shown to the owner with its reason.
 - ClamAV needs a container in the local environment and in staging, and its signature updates need network access.

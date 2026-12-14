@@ -63,6 +63,12 @@ jobs:
         run: pnpm --filter @mercado-atlas/api exec vitest run src/redis
         env:
           REDIS_TEST_URL: redis://127.0.0.1:6379
+      # Sprint 3 task 3: signed uploads, the store and the malware scan against SeaweedFS and ClamAV (ADR 0008).
+      - name: Document storage checks against SeaweedFS and ClamAV
+        run: pnpm --filter @mercado-atlas/api exec vitest run src/documents/storage.contract.test.ts
+        env:
+          S3_TEST_ENDPOINT: http://127.0.0.1:8333
+          CLAMAV_TEST_HOST: 127.0.0.1
       - name: API is ready against the local services
         # The end-to-end run below signs up many accounts from one address, so the auth limit is raised,
         # and it reads the codes the development sender writes to the API's log (NO_COLOR keeps it plain).

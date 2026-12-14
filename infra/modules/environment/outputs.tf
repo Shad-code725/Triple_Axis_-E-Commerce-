@@ -32,12 +32,17 @@ output "uploads_bucket" {
   value = aws_s3_bucket.uploads.bucket
 }
 
+output "kyb_buckets" {
+  value = { for k, b in aws_s3_bucket.kyb : k => b.bucket }
+}
+
 output "secret_arns" {
   value = {
     redis_auth   = aws_secretsmanager_secret.redis_auth.arn
     api_database = aws_secretsmanager_secret.api_database.arn
     momo         = aws_secretsmanager_secret.momo.arn
     mfa_key      = aws_secretsmanager_secret.mfa_key.arn
+    document_key = aws_secretsmanager_secret.document_key.arn
   }
 }
 

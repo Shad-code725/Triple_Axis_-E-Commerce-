@@ -34,6 +34,8 @@ export async function createTestApp(options: {
   // 'cookie' keeps the real session resolver (src/sessions); the default names the caller with X-Test-User.
   sessions?: 'header' | 'cookie';
   rateLimits?: Partial<RateLimitConfig>;
+  // Other providers to replace, such as the object store and the scanner (testing/memory-objects.ts).
+  overrides?: Array<[token: unknown, value: unknown]>;
 }): Promise<INestApplication> {
   let builder = Test.createTestingModule({
     imports: [AppModule],
@@ -48,6 +50,7 @@ export async function createTestApp(options: {
   if (options.sessions !== 'cookie') {
     builder = builder.overrideProvider(SESSION_RESOLVER).useValue(new HeaderSessionResolver(options.principals ?? {}));
   }
+  for (const [token, value] of options.overrides ?? []) builder = builder.overrideProvider(token as symbol).useValue(value);
   const moduleRef = await builder.compile();
   const app = configureApp(moduleRef.createNestApplication({ logger: false }));
   await app.init();

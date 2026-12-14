@@ -26,6 +26,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
    - Encryption with an application key before the file reaches the private documents bucket.
    - Officers read documents through the API.
    - The TIN and ID numbers are encrypted at field level with a keyed hash for lookup (DB spec `_enc` and `_hash`).
+   - Built as `apps/api/src/documents`: `POST /uploads` and `GET /staff/documents/{id}/file` (both proposed in ADR 0008), ClamAV and the two buckets in `compose.yaml` and the staging module, and contract tests against SeaweedFS and ClamAV in CI. Attaching a checked file to a case is task 4.
 4. **Owner routes (FR-PLT-07, 08; TC-PLT-07, 08).**
    - `POST /organisations/{id}/verification-cases`, `GET /verification-cases/{id}` and `POST /verification-cases/{id}/documents`.
    - The status shows on `GET /organisations/{id}` and `GET /me` memberships.

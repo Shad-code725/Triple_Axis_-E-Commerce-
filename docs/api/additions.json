@@ -77,6 +77,20 @@
       "purpose": "Turn the authenticator off, with a code; refused for admins",
       "caller": "Signed in",
       "decision": "ADR 0007, Second factor"
+    },
+    {
+      "method": "POST",
+      "path": "/uploads",
+      "purpose": "A short-lived signed URL to upload one verification document of a declared type and size to the quarantine bucket",
+      "caller": "Signed in",
+      "decision": "ADR 0008, Documents (upload URL)"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/documents/{id}/file",
+      "purpose": "Open a checked verification document, decrypted in the API; each view is audited",
+      "caller": "Staff: verification officer",
+      "decision": "ADR 0008, Documents (officers view through the API)"
     }
   ]
 }

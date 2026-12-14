@@ -177,3 +177,70 @@ run "backups_cannot_be_turned_off" {
 
   expect_failures = [var.postgres_backup_retention_days]
 }
+
+run "kyb_buckets_are_private_encrypted_and_quarantine_forgets" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_s3_bucket.kyb)) == toset(["quarantine", "documents"])
+    error_message = "KYB documents need a quarantine bucket and a documents bucket (ADR 0008)."
+  }
+
+  assert {
+    condition = alltrue(flatten([for b in aws_s3_bucket_public_access_block.kyb : [
+      b.block_public_acls, b.block_public_policy, b.ignore_public_acls, b.restrict_public_buckets,
+    ]]))
+    error_message = "KYB buckets must block every kind of public access."
+  }
+
+  assert {
+    condition = alltrue([for c in aws_s3_bucket_server_side_encryption_configuration.kyb :
+    one(c.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "aws:kms"])
+    error_message = "KYB buckets are encrypted at rest with the environment key (NFR-SEC-01)."
+  }
+
+  assert {
+    condition     = toset(keys(aws_s3_bucket_versioning.kyb)) == toset(["documents"])
+    error_message = "Documents are versioned; quarantine is not, so a deleted upload is gone."
+  }
+
+  assert {
+    condition = anytrue([for r in aws_s3_bucket_lifecycle_configuration.kyb["quarantine"].rule :
+    length(r.expiration) > 0 && r.expiration[0].days == 1])
+    error_message = "Uploads the API never collected expire from quarantine after a day."
+  }
+
+  assert {
+    condition = alltrue([for r in aws_s3_bucket_lifecycle_configuration.kyb["documents"].rule :
+    length(r.expiration) == 0])
+    error_message = "Checked documents never expire on their own."
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket_cors_configuration.quarantine) == 0
+    error_message = "No browser origin may upload until one is named."
+  }
+}
+
+run "uploads_come_only_from_named_https_origins" {
+  command = plan
+
+  variables {
+    upload_origins = ["https://staging.example.rw"]
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_cors_configuration.quarantine[0].cors_rule).allowed_origins == toset(["https://staging.example.rw"]) && one(aws_s3_bucket_cors_configuration.quarantine[0].cors_rule).allowed_methods == toset(["PUT"])
+    error_message = "Only the named origin may PUT to quarantine."
+  }
+}
+
+run "upload_origins_must_be_https" {
+  command = plan
+
+  variables {
+    upload_origins = ["http://staging.example.rw"]
+  }
+
+  expect_failures = [var.upload_origins]
+}

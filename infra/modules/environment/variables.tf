@@ -86,3 +86,14 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "upload_origins" {
+  description = "Web app origins allowed to upload KYB documents to the quarantine bucket (https://...). Empty until the domain is chosen."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for o in var.upload_origins : can(regex("^https://[a-z0-9.-]+$", o))])
+    error_message = "Each upload origin must be https://<host>, with no path."
+  }
+}
