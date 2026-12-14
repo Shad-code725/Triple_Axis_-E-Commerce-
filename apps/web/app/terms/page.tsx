@@ -11,7 +11,7 @@ export default function Page() {
       <Link href="/" className="flex min-h-11 items-center text-lg font-semibold">
         Mercado Atlas
       </Link>
-      <h1 className="text-xl font-semibold">Terms of use</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Terms of use</h1>
       <p className="text-sm">Version {TERMS_VERSION}. The terms of use are being prepared and will be published here before launch.</p>
     </main>
   );

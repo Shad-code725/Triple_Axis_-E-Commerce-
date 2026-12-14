@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Reset your password · Mercado Atlas
 export default function Page() {
   return (
     <>
-      <h1 className="text-xl font-semibold">Reset your password</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Reset your password</h1>
       <ResetForm />
     </>
   );

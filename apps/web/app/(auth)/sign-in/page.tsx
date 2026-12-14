@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const next = typeof params.next === 'string' ? params.next : undefined;
   return (
     <>
-      <h1 className="text-xl font-semibold">Sign in</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Sign in</h1>
       <SignInForm next={safeNext(next)} registered={params.registered === '1'} />
       <p className="text-sm">
         <Link href="/reset-password" className="underline">

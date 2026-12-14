@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Create an account · Mercado Atlas' 
 export default function Page() {
   return (
     <>
-      <h1 className="text-xl font-semibold">Create an account</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Create an account</h1>
       <SignUpForm />
       <p className="text-sm">
         Already have an account?{' '}

@@ -5,6 +5,7 @@ import { normaliseRwandanMobile, PASSWORD_LENGTH } from '@mercado-atlas/shared';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Alert, Button, Checkbox, Field } from '../../../components/form';
+import { RadioCard } from '../../../components/ui';
 import { PrivacyNotice } from '../../../components/privacy-notice';
 import { value } from '../../../lib/form-data';
 import { api, fieldMessage, type Problem, summary } from '../../../lib/api';
@@ -80,16 +81,10 @@ export function SignUpForm() {
   return (
     <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
       {problem === null ? null : <Alert>{summary(problem)}</Alert>}
-      <fieldset className="flex flex-col gap-1">
-        <legend className="mb-1 text-sm font-medium">Account type</legend>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-semibold">Account type</legend>
         {TYPES.map((t) => (
-          <label key={t.value} className="flex min-h-11 items-start gap-3 rounded-md border border-neutral-300 p-3 text-sm has-checked:border-emerald-800">
-            <input type="radio" name="account_type" value={t.value} checked={type === t.value} onChange={() => setType(t.value)} className="mt-0.5 size-5 shrink-0" />
-            <span>
-              <span className="font-medium">{t.label}</span>
-              <span className="block text-neutral-600">{t.hint}</span>
-            </span>
-          </label>
+          <RadioCard key={t.value} name="account_type" value={t.value} label={t.label} hint={t.hint} checked={type === t.value} onChange={() => setType(t.value)} />
         ))}
       </fieldset>
       <Field id="full_name" label="Your name" autoComplete="name" error={err('full_name')} />
@@ -109,7 +104,7 @@ export function SignUpForm() {
         I am 18 or older.
       </Checkbox>
       <fieldset>
-        <legend className="text-sm font-medium">Offers (optional)</legend>
+        <legend className="text-sm font-semibold">Offers (optional)</legend>
         <Checkbox id="marketing_sms">Send me offers by SMS.</Checkbox>
         <Checkbox id="marketing_email">Send me offers by email.</Checkbox>
       </fieldset>

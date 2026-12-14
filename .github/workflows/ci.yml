@@ -76,7 +76,7 @@ jobs:
       - name: Web app is ready
         run: |
           pnpm --filter @mercado-atlas/web build
-          API_URL=http://localhost:3001 nohup pnpm --filter @mercado-atlas/web exec next start -p 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
+          DESIGN_REFERENCE=1 API_URL=http://localhost:3001 nohup pnpm --filter @mercado-atlas/web exec next start -p 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:3000/sign-in > /dev/null && exit 0; sleep 1; done
           exit 1
       - run: pnpm --filter @mercado-atlas/web exec playwright install --with-deps chromium

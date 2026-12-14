@@ -1,1 +1,67 @@
 @import "tailwindcss";
+
+/* Design tokens (Sprint 3 task 1). Semantic names, so a screen says what a colour is for, not which colour
+   it is: "primary", "danger", "border". The Business Console keeps to the neutrals and primary, and status
+   colours are the only strong accents (FR-INT-02). Every text and background pair used together meets
+   WCAG AA contrast (4.5:1 for body text); `apps/web/e2e/design.spec.ts` checks it. Light theme only: the
+   dark theme is an R2 Should. Fonts are the device's own, so no font file is downloaded on 3G. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+
+  /* Atlas blue: the brand colour, used for primary actions, links and focus. */
+  --color-brand-50: #eef3fa;
+  --color-brand-100: #d9e4f3;
+  --color-brand-200: #b4c9e7;
+  --color-brand-500: #3567a8;
+  --color-brand-600: #28558f;
+  --color-brand-700: #1f4677;
+  --color-brand-800: #193a62;
+  --color-brand-900: #12294a;
+
+  /* Sun: a warm accent for the shop only (highlights, the logo's sun). Never text on white. */
+  --color-sun-100: #fdf1c7;
+  --color-sun-400: #f2c230;
+  --color-sun-500: #dba800;
+
+  /* Neutrals, slightly warm. */
+  --color-surface: #ffffff;
+  --color-canvas: #f7f6f3;
+  --color-muted: #efede8;
+  --color-line: #d9d5cc;
+  --color-line-strong: #8a8478;
+  --color-ink: #1c1b19;
+  --color-ink-muted: #57534b;
+
+  --color-primary: var(--color-brand-700);
+  --color-primary-hover: var(--color-brand-800);
+  --color-on-primary: #ffffff;
+  --color-focus: var(--color-brand-500);
+
+  /* Status: text colour on its tint. Used for alerts, badges and verification status. */
+  --color-success: #1d6b3a;
+  --color-success-tint: #e6f4ea;
+  --color-warning: #8a4b00;
+  --color-warning-tint: #fdf0dc;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-info: #1f4677;
+  --color-info-tint: #e8f0fa;
+
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+  /* One visible focus style for every control (WCAG 2.4.7). */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  a {
+    color: var(--color-primary);
+  }
+}

@@ -105,12 +105,12 @@ export function SignInForm({ next, registered }: { next: string; registered: boo
           <>
             <div className="text-sm">
               <p>Enter this key in the app (time-based):</p>
-              <p className="mt-1 rounded-md bg-neutral-100 p-3 font-mono text-base tracking-wider break-all" data-testid="setup-key">
+              <p className="mt-1 rounded-control bg-muted p-3 font-mono text-base tracking-wider break-all" data-testid="setup-key">
                 {step.secret.match(/.{1,4}/g)?.join(' ')}
               </p>
             </div>
             {step.uri === null ? null : (
-              <a href={step.uri} className="flex min-h-11 items-center justify-center rounded-md border border-neutral-400 px-4 text-sm font-medium">
+              <a href={step.uri} className="flex min-h-11 items-center justify-center rounded-control border border-line-strong px-4 text-sm font-semibold">
                 Open in my authenticator app
               </a>
             )}
@@ -127,7 +127,7 @@ export function SignInForm({ next, registered }: { next: string; registered: boo
       <div className="flex flex-col gap-4">
         <h2 className="text-base font-semibold">Save your recovery codes</h2>
         <p className="text-sm">If you lose your phone, each of these codes lets you sign in once. Keep them somewhere safe: they are shown only now.</p>
-        <ul className="grid grid-cols-2 gap-2 rounded-md bg-neutral-100 p-3 font-mono text-sm" data-testid="recovery-codes">
+        <ul className="grid grid-cols-2 gap-2 rounded-control bg-muted p-3 font-mono text-sm" data-testid="recovery-codes">
           {step.codes.map((c) => (
             <li key={c}>{c}</li>
           ))}

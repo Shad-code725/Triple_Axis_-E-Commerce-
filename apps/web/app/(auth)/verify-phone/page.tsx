@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Check your mobile number · Mercado 
 export default function Page() {
   return (
     <>
-      <h1 className="text-xl font-semibold">Check your mobile number</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Check your mobile number</h1>
       <VerifyPhoneForm />
     </>
   );

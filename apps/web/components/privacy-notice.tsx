@@ -11,7 +11,7 @@ export function PrivacyNotice({ initial = 'en', headingLevel = 2 }: { initial?: 
   const H = headingLevel === 2 ? 'h2' : 'h3';
   const Sub = headingLevel === 2 ? 'h3' : 'h4';
   return (
-    <section aria-labelledby="privacy-notice-title" className="rounded-md border border-neutral-300 p-3" data-notice-version={PRIVACY_VERSION}>
+    <section aria-labelledby="privacy-notice-title" className="rounded-control border border-line p-3" data-notice-version={PRIVACY_VERSION}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <H id="privacy-notice-title" className="text-base font-semibold">
           {notice?.title ?? 'Privacy notice'}
@@ -23,7 +23,7 @@ export function PrivacyNotice({ initial = 'en', headingLevel = 2 }: { initial?: 
               type="button"
               aria-pressed={lang === l}
               onClick={() => setLang(l)}
-              className="min-h-11 min-w-11 rounded-md border border-neutral-400 px-3 text-sm aria-pressed:bg-neutral-900 aria-pressed:text-white"
+              className="min-h-11 min-w-11 rounded-control border border-line-strong px-3 text-sm aria-pressed:bg-primary aria-pressed:text-white"
             >
               {l === 'en' ? 'English' : 'Kinyarwanda'}
             </button>
@@ -36,12 +36,12 @@ export function PrivacyNotice({ initial = 'en', headingLevel = 2 }: { initial?: 
         </p>
       ) : (
         <div lang={lang} className="mt-2 space-y-3 text-sm">
-          <p className="text-xs text-neutral-600">
+          <p className="text-xs text-ink-muted">
             Version {PRIVACY_VERSION}. {notice.status}
           </p>
           {notice.sections.map((s) => (
             <div key={s.heading}>
-              <Sub className="font-medium">{s.heading}</Sub>
+              <Sub className="font-semibold">{s.heading}</Sub>
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {s.body.map((line) => (
                   <li key={line}>{line}</li>
