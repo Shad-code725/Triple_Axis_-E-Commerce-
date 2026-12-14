@@ -14,6 +14,8 @@ export const ERROR_CODES = {
   auction_closed: { status: 409, title: 'The auction is not open.' },
   bid_below_decrement: { status: 422, title: 'The bid does not beat your previous bid by the minimum decrement.' },
   idempotency_conflict: { status: 422, title: 'The idempotency key was already used with a different request.' },
+  // ADR 0008: the organisation's or the case's verification state does not allow this now; detail says why.
+  verification_conflict: { status: 409, title: 'The verification case cannot change that way now.' },
   precondition_failed: { status: 412, title: 'The resource has changed; reload it and try again.' },
   rate_limited: { status: 429, title: 'Too many requests.' },
   internal_error: { status: 500, title: 'Something went wrong. Quote the request ID to support.' },

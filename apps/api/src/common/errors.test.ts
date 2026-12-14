@@ -7,7 +7,7 @@ import { problemBody, toApiError } from './problem.filter';
 const pg = (code: string, message: string) => Object.assign(new Error(message), { code, severity: 'ERROR' });
 
 describe('error codes', () => {
-  it('match DB spec 10.2 plus invalid_query', () => {
+  it('match DB spec 10.2 plus invalid_query (ADR 0004) and verification_conflict (ADR 0008)', () => {
     expect(Object.fromEntries(Object.entries(ERROR_CODES).map(([k, v]) => [k, v.status]))).toEqual({
       invalid_query: 400,
       validation_failed: 422,
@@ -23,6 +23,7 @@ describe('error codes', () => {
       auction_closed: 409,
       bid_below_decrement: 422,
       idempotency_conflict: 422,
+      verification_conflict: 409,
       precondition_failed: 412,
       rate_limited: 429,
       internal_error: 500,

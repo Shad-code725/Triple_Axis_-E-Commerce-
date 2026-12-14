@@ -15,11 +15,12 @@ import { OrganisationsModule } from './organisations/organisations.module';
 import { RATE_LIMIT_CONFIG, RateLimitGuard, rateLimitConfigFromEnv } from './rate-limit/rate-limit';
 import { RedisModule } from './redis/redis.module';
 import { SessionModule } from './sessions/session.module';
+import { VerificationModule } from './verification/verification.module';
 
 // Domain modules (identity, catalog, orders, payments, rfq, notifications, ai gateway, admin, reporting)
 // are added here as they are built (Architecture section 3).
 @Module({
-  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule, MeModule, OrganisationsModule, DocumentsModule],
+  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule, MeModule, OrganisationsModule, DocumentsModule, VerificationModule],
   controllers: [HealthController],
   providers: [
     { provide: RATE_LIMIT_CONFIG, useFactory: () => rateLimitConfigFromEnv() },

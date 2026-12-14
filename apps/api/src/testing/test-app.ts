@@ -7,6 +7,7 @@ import { configureApp } from '../app';
 import { AppModule } from '../app.module';
 import { type Principal, SESSION_RESOLVER, type SessionResolver } from '../common/session';
 import { DB_POOL } from '../db/database.service';
+import { DOCUMENT_CHECK_INTERVAL } from '../documents/checker';
 import { RATE_LIMIT_CONFIG, type RateLimitConfig, rateLimitConfigFromEnv } from '../rate-limit/rate-limit';
 import { REDIS_CLIENT, type RedisClient } from '../redis/redis.service';
 import { memoryRedis } from './memory-redis';
@@ -50,6 +51,8 @@ export async function createTestApp(options: {
   if (options.sessions !== 'cookie') {
     builder = builder.overrideProvider(SESSION_RESOLVER).useValue(new HeaderSessionResolver(options.principals ?? {}));
   }
+  // The document checker runs only when a test calls it (DocumentChecker.runOnce), never on a timer.
+  builder = builder.overrideProvider(DOCUMENT_CHECK_INTERVAL).useValue(0);
   for (const [token, value] of options.overrides ?? []) builder = builder.overrideProvider(token as symbol).useValue(value);
   const moduleRef = await builder.compile();
   const app = configureApp(moduleRef.createNestApplication({ logger: false }));

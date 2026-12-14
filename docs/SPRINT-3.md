@@ -26,10 +26,11 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
    - Encryption with an application key before the file reaches the private documents bucket.
    - Officers read documents through the API.
    - The TIN and ID numbers are encrypted at field level with a keyed hash for lookup (DB spec `_enc` and `_hash`).
-   - Built as `apps/api/src/documents`: `POST /uploads` and `GET /staff/documents/{id}/file` (both proposed in ADR 0008), ClamAV and the two buckets in `compose.yaml` and the staging module, and contract tests against SeaweedFS and ClamAV in CI. Attaching a checked file to a case is task 4.
+   - Built as `apps/api/src/documents`: `POST /uploads` and `GET /staff/documents/{id}/file` (accepted in ADR 0008), ClamAV and the two buckets in `compose.yaml` and the staging module, and contract tests against SeaweedFS and ClamAV in CI. Attaching a checked file to a case is task 4.
 4. **Owner routes (FR-PLT-07, 08; TC-PLT-07, 08).**
    - `POST /organisations/{id}/verification-cases`, `GET /verification-cases/{id}` and `POST /verification-cases/{id}/documents`.
    - The status shows on `GET /organisations/{id}` and `GET /me` memberships.
+   - Built as `apps/api/src/verification` with `POST /verification-cases/{id}/resubmit` (ADR 0008), and the background checker in `apps/api/src/documents/checker.ts`. Capturing the TIN and ID numbers on a case is not built: the documents do not say when or how the owner enters them.
 5. **Officer queue and decisions (FR-PLT-07, 43; TC-PLT-07, 43).**
    - `GET /staff/verification-cases` lists cases oldest due first, with age, time left against the SLA (`verification.sla_hours`) and an overdue flag.
    - `POST /staff/verification-cases/{id}/decision` approves, rejects with a required reason, or asks for more information. The decision stores the officer and the time.
