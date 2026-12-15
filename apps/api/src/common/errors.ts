@@ -72,7 +72,7 @@ function isPgError(e: unknown): e is PgErrorLike & { code: string; message: stri
 // insufficient_privilege (42501) covers both a missing grant and a row refused by RLS.
 export function mapDbError(e: unknown): ApiError | undefined {
   if (!isPgError(e)) return undefined;
-  if (e.code === '42501') return new ApiError('forbidden');
+  if (e.code === '42501') return new ApiError(/the verification lock holds/.test(e.message) ? 'verification_required' : 'forbidden');
   if (e.code === 'P0001') {
     for (const [pattern, code] of DB_MESSAGES) if (pattern.test(e.message)) return new ApiError(code);
   }

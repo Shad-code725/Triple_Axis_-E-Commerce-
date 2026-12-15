@@ -72,6 +72,11 @@ How an admin suspends (task 6, `apps/api/src/suspension`):
 - **An organisation.** It is no longer verified, so whatever the verification lock guards stops (task 7). Its members still sign in, and `GET /organisations/{id}` shows them `suspended_at` and `suspension_reason`. Restore returns the status it had before.
 - **Record.** Each step is in `identity.suspensions` with the reason and the admin, and in the audit log as `organisation.suspended`, `organisation.restored`, `user.suspended` or `user.restored`.
 
+How the lock holds (task 7, FR-PLT-09):
+- **In the API.** One policy check: a route declared `@Member(roles, { verified: true })` answers `verification_required` unless the caller's organisation is `verified` at that request. The status is read from the database on every request, so approval unlocks and suspension locks at once. The route matrix (TC-PLT-04) maps the catalogue's `Seller: verified` callers to this rule and fails a route that leaves it out.
+- **In the database.** `07_rls.sql` refused an active product from an unverified seller for `app_user` only. Staff routes run as `app_service`, and the staff product decision will be what makes a listing live, so migration 14 adds a trigger that holds for every role: a product moves to `active` only while its seller is verified. Its refusal reaches the client as `verification_required`. Live listings are not touched when a seller is suspended; that is an open question.
+- **What is tested now.** Publishing, the one locked action with a database rule today, across every status and through the real submit, decision and suspension routes, with the product route stood in by a probe. Payouts, credit terms, publishing RFQs and bidding add their checks when their routes ship (TC-PLT-09 allows this).
+
 ## Consequences
 
 - Routes are added to `docs/api/additions.json`: `POST /uploads` and `GET /staff/documents/{id}/file` (task 3); `POST /verification-cases/{id}/resubmit` (task 4); `POST /staff/users/{id}/suspension` (task 6).

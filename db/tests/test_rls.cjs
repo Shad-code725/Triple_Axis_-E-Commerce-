@@ -145,6 +145,28 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
     "INSERT INTO catalog.products (seller_org_id, category_id, title, status) VALUES ($1,$2,'C item','active')", [C, cat]);
   await expectWorks('unverified seller can save a draft',
     "INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'C draft')", [C, cat]);
+  // The lock holds in every status but verified, and for staff (app_service) too (migration 14).
+  for (const status of ['pending', 'rejected', 'suspended']) {
+    await as(null);
+    await q(`UPDATE identity.organisations SET verification_status = $2, suspended_at = CASE WHEN $2 = 'suspended' THEN now() END,
+                    suspended_by = CASE WHEN $2 = 'suspended' THEN $3::uuid END, suspension_reason = CASE WHEN $2 = 'suspended' THEN 'check' END,
+                    status_before_suspension = CASE WHEN $2 = 'suspended' THEN 'verified' END
+              WHERE id = $1`, [C, status, uC]);
+    await as('app_user', C, uC);
+    await expectRefused(`${status} seller cannot publish (verification lock)`,
+      "INSERT INTO catalog.products (seller_org_id, category_id, title, status) VALUES ($1,$2,'C item','active')", [C, cat]);
+  }
+  await as('app_service');
+  await expectRefused("staff cannot make an unverified seller's draft active (verification lock)",
+    "UPDATE catalog.products SET status = 'active' WHERE seller_org_id = $1 AND title = 'C draft'", [C]);
+  await expectRefused("staff cannot insert an active product for an unverified seller (verification lock)",
+    "INSERT INTO catalog.products (seller_org_id, category_id, title, status) VALUES ($1,$2,'C staff item','active')", [C, cat]);
+  await expectWorks("staff can still edit a verified seller's live product",
+    "UPDATE catalog.products SET title = title WHERE id = $1", [pA]);
+  await as(null);
+  await q(`UPDATE identity.organisations SET verification_status = 'unverified', suspended_at = NULL, suspended_by = NULL,
+                  suspension_reason = NULL, status_before_suspension = NULL WHERE id = $1`, [C]);
+  await as('app_user', C, uC);
   await expectRefused("unverified seller cannot mark its own organisation verified",
     "UPDATE identity.organisations SET verification_status = 'verified' WHERE id = $1", [C]);
   await as('app_user', B, uB);

@@ -44,6 +44,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
 7. **Verification lock (FR-PLT-09; TC-PLT-09).**
    - One API policy check that answers `verification_required`, behind the database rule that already blocks publishing.
    - Tests for the locked actions that exist now. Payouts, credit terms, RFQs and bids add theirs when they ship, as TC-PLT-09 allows.
+   - Built: migration 14 (the publishing lock holds for staff writes too), the route matrix's `Seller: verified` mapping, and the TC-PLT-09 publishing test in `apps/api/src/verification/verification-lock.test.ts` (ADR 0008).
 8. **Web screens on the foundation:**
    - for the organisation owner: verification status, upload and case
    - for the officer: the queue in the console, and the case with its documents and the decision

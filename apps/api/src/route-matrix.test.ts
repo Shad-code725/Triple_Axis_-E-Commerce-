@@ -32,15 +32,22 @@ const shape = (path: string) => path.replace(/\{[^}]+\}|:[A-Za-z_]+/g, '{}');
 
 // The Caller column, as an access rule. A caller the API does not serve yet has no mapping; the test asks
 // for one when a route with that caller is built.
-type Expected = { kind: 'public' } | { kind: 'signed_in' } | { kind: 'member'; roles: readonly MemberRole[] } | { kind: 'staff'; roles: readonly StaffRole[] };
+// A verified-only member route (DB spec 10.1, FR-PLT-09) answers verification_required to anyone whose organisation
+// is not verified, whatever their role.
+type Expected =
+  | { kind: 'public' }
+  | { kind: 'signed_in' }
+  | { kind: 'member'; roles: readonly MemberRole[]; verified: boolean }
+  | { kind: 'staff'; roles: readonly StaffRole[] };
 function fromCaller(caller: string): Expected {
   if (caller === 'Public' || caller === 'Infrastructure') return { kind: 'public' };
   if (caller === 'Signed in') return { kind: 'signed_in' };
-  if (caller === 'Member') return { kind: 'member', roles: MEMBER_ROLES };
+  if (caller === 'Member') return { kind: 'member', roles: MEMBER_ROLES, verified: false };
+  if (caller === 'Seller: verified') return { kind: 'member', roles: SELLER_ROLES, verified: true };
   const staff = /^Staff: (.+)$/.exec(caller);
   if (staff?.[1] !== undefined) return { kind: 'staff', roles: staff[1].split(', ').map((r) => r.replace(/ /g, '_') as StaffRole) };
   const roles = caller.toLowerCase().split(', ').map((r) => r.replace(/ /g, '_'));
-  if (roles.every((r) => (MEMBER_ROLES as readonly string[]).includes(r))) return { kind: 'member', roles: roles as MemberRole[] };
+  if (roles.every((r) => (MEMBER_ROLES as readonly string[]).includes(r))) return { kind: 'member', roles: roles as MemberRole[], verified: false };
   throw new Error(`No mapping for the Caller "${caller}": extend fromCaller in route-matrix.test.ts`);
 }
 
@@ -76,18 +83,25 @@ let routes: AppRoute[];
 // The callers: anonymous, a signed-in user with no organisation, one user per member role (a seller
 // organisation holds the seller and buying roles, an enterprise the B2E roles), the owner of another
 // organisation, and one user per staff role.
-interface Caller { name: string; org: string | null; role?: MemberRole; staff?: StaffRole }
+interface Caller { name: string; org: string | null; role?: MemberRole; staff?: StaffRole; verified?: boolean }
 const callers: Caller[] = [];
 let sellerOrg = '';
 
 beforeAll(async () => {
   testDb = await startTestDb();
   const q = async (sql: string, params: unknown[]) => (await testDb.db.query<{ id: string }>(sql, params)).rows[0]?.id ?? '';
-  const org = (kind: string, seller: boolean, name: string) =>
-    q(`INSERT INTO identity.organisations (kind, is_seller, seller_tier, legal_name) VALUES ($1, $2, $3, $4) RETURNING id`, [kind, seller, seller ? 'starter' : null, name]);
+  const org = (kind: string, seller: boolean, name: string, status = 'unverified') =>
+    q(`INSERT INTO identity.organisations (kind, is_seller, seller_tier, legal_name, verification_status) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [
+      kind,
+      seller,
+      seller ? 'starter' : null,
+      name,
+      status,
+    ]);
   sellerOrg = await org('business', true, 'Matrix seller');
   const enterprise = await org('enterprise', false, 'Matrix enterprise');
   const otherOrg = await org('business', true, 'Other seller');
+  const verifiedOrg = await org('business', true, 'Verified seller', 'verified');
   let n = 0;
   const user = async () => {
     n += 1;
@@ -95,13 +109,13 @@ beforeAll(async () => {
   };
 
   const principals: Record<string, Principal> = {};
-  const add = async (caller: Caller, memberships: Array<{ org: string; role: MemberRole; seller: boolean }>, staff: StaffRole[]) => {
+  const add = async (caller: Caller, memberships: Array<{ org: string; role: MemberRole; seller: boolean; verified?: boolean }>, staff: StaffRole[]) => {
     const id = await user();
     for (const m of memberships) await testDb.db.query(`INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1, $2, $3)`, [m.org, id, m.role]);
     for (const s of staff) await testDb.db.query(`INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, $2)`, [id, s]);
     principals[caller.name] = {
       userId: id,
-      memberships: memberships.map((m) => ({ orgId: m.org, role: m.role, orgVerified: false, orgIsSeller: m.seller })),
+      memberships: memberships.map((m) => ({ orgId: m.org, role: m.role, orgVerified: m.verified === true, orgIsSeller: m.seller })),
       staffRoles: staff,
       secondFactor: true,
     };
@@ -113,6 +127,8 @@ beforeAll(async () => {
     const o = seller ? sellerOrg : enterprise;
     await add({ name: `member:${role}`, org: o, role }, [{ org: o, role, seller }], []);
   }
+  // The owner of a verified seller: the only member caller a verified-only route lets through.
+  await add({ name: 'verified-owner', org: verifiedOrg, role: 'owner', verified: true }, [{ org: verifiedOrg, role: 'owner', seller: true, verified: true }], []);
   // Acts with the seller organisation's id, which is not one of its own.
   await add({ name: 'other-owner', org: sellerOrg }, [{ org: otherOrg, role: 'owner', seller: true }], []);
   for (const staff of STAFF_ROLES) await add({ name: `staff:${staff}`, org: null, staff }, [], [staff]);
@@ -151,7 +167,10 @@ describe('TC-PLT-04 route matrix', () => {
       if (want.kind === 'public') expect(['public', 'public_auth'], label).toContain(got?.kind);
       else if (want.kind === 'member') {
         expect(got?.kind, label).toBe('member');
-        if (got?.kind === 'member') expect([...got.roles].sort(), label).toEqual([...want.roles].sort());
+        if (got?.kind === 'member') {
+          expect([...got.roles].sort(), label).toEqual([...want.roles].sort());
+          expect(got.verified, `${label} verified-only`).toBe(want.verified);
+        }
       } else if (want.kind === 'staff') {
         expect(got?.kind, label).toBe('staff');
         if (got?.kind === 'staff') expect([...got.roles].sort(), label).toEqual([...want.roles].sort());
@@ -186,7 +205,7 @@ describe('TC-PLT-04 route matrix', () => {
         if (want.kind === 'public') allowed = true;
         else if (caller.name === 'anonymous') allowed = false;
         else if (want.kind === 'signed_in') allowed = true;
-        else if (want.kind === 'member') allowed = caller.role !== undefined && want.roles.includes(caller.role);
+        else if (want.kind === 'member') allowed = caller.role !== undefined && want.roles.includes(caller.role) && (!want.verified || caller.verified === true);
         else allowed = caller.staff !== undefined && want.roles.includes(caller.staff);
 
         const expected = allowed ? 'allowed' : caller.name === 'anonymous' ? '401' : '403';
