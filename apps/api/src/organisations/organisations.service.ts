@@ -23,6 +23,9 @@ export interface OrganisationView {
   address_note: string | null;
   verification_status: string;
   verified_at: string | null;
+  // Set while the organisation is suspended, so its members see when and why (ADR 0008).
+  suspended_at: string | null;
+  suspension_reason: string | null;
   // The latest verification case. Only the owner sees it (row-level security); other members get null.
   verification_case: { id: string; status: string } | null;
   created_at: string;
@@ -67,7 +70,8 @@ export function rolesFor(kind: OrganisationKind, isSeller: boolean): readonly Me
 const ISO = (column: string) => `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 const ORGANISATION_COLUMNS = `id, kind, is_seller, seller_tier, legal_name, trade_name, district, sector, address_note,
-  verification_status, ${ISO('verified_at')} AS verified_at, ${ISO('created_at')} AS created_at,
+  verification_status, ${ISO('verified_at')} AS verified_at, ${ISO('suspended_at')} AS suspended_at, suspension_reason,
+  ${ISO('created_at')} AS created_at,
   (SELECT jsonb_build_object('id', c.id, 'status', c.status) FROM identity.verification_cases c
     WHERE c.organisation_id = organisations.id ORDER BY c.submitted_at DESC, c.id DESC LIMIT 1) AS verification_case`;
 

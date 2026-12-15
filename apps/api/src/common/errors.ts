@@ -16,6 +16,7 @@ export const ERROR_CODES = {
   idempotency_conflict: { status: 422, title: 'The idempotency key was already used with a different request.' },
   // ADR 0008: the organisation's or the case's verification state does not allow this now; detail says why.
   verification_conflict: { status: 409, title: 'The verification case cannot change that way now.' },
+  suspension_conflict: { status: 409, title: 'The account is not in a state that allows this.' },
   precondition_failed: { status: 412, title: 'The resource has changed; reload it and try again.' },
   rate_limited: { status: 429, title: 'Too many requests.' },
   internal_error: { status: 500, title: 'Something went wrong. Quote the request ID to support.' },

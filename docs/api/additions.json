@@ -98,6 +98,13 @@
       "purpose": "Send a case that needs more information back to the queue, with a new due time",
       "caller": "Owner",
       "decision": "ADR 0008, Case state machine (resubmit)"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/users/{id}/suspension",
+      "purpose": "Suspend or restore a person, with a reason; a suspended person cannot sign in and their sessions end",
+      "caller": "Staff: admin",
+      "decision": "ADR 0008, Who is suspended"
     }
   ]
 }

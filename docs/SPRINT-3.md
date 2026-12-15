@@ -40,6 +40,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
    - `POST /staff/organisations/{id}/suspension`, admin only, with a reason.
    - A suspended account cannot sign in or act.
    - Both actions are audited.
+   - Built as `apps/api/src/suspension` with `POST /staff/users/{id}/suspension` for people (ADR 0008). What a suspended organisation can no longer do comes with the verification lock (task 7).
 7. **Verification lock (FR-PLT-09; TC-PLT-09).**
    - One API policy check that answers `verification_required`, behind the database rule that already blocks publishing.
    - Tests for the locked actions that exist now. Payouts, credit terms, RFQs and bids add theirs when they ship, as TC-PLT-09 allows.

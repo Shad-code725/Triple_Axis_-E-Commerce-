@@ -66,9 +66,15 @@ How the officer works it (task 5, `apps/api/src/verification/staff-verification.
 - **The decision.** `POST /staff/verification-cases/{id}/decision` takes `decision` (`approved`, `rejected` or `needs_info`, the case statuses) and `reason`, required for the last two (422 on `reason` without it). An incomplete case, a decided case, and anything but a rejection while the owner is asked for information are 409 `verification_conflict`, as the database rules have it. The officer and time are stored on the case.
 - **Record and event.** Each decision writes a `verification_case.decided` audit row and a `verification.decided` outbox row (`case_id`, `status`, and `org_id` for the `org:{org_id}` channel) in the same transaction, for all three outcomes, so the owner hears about a request for information too. The worker that publishes the outbox comes later; until then rows wait in `platform.outbox`.
 
+How an admin suspends (task 6, `apps/api/src/suspension`):
+- **Routes.** `POST /staff/organisations/{id}/suspension` (the spec route) and `POST /staff/users/{id}/suspension` (added), admins only, each with `{action: suspend | restore, reason}`. A missing or blank reason is 422 on `reason`. Suspending what is already suspended, or restoring what is not, is 409 `suspension_conflict`. An admin suspending their own account is 403. The answer is the new status with `suspended_at` and `suspension_reason`.
+- **A person.** Their sessions end at once and sign-in answers the same 401 as a wrong password (ADR 0007). Restoring lets them sign in again; ended sessions stay ended.
+- **An organisation.** It is no longer verified, so whatever the verification lock guards stops (task 7). Its members still sign in, and `GET /organisations/{id}` shows them `suspended_at` and `suspension_reason`. Restore returns the status it had before.
+- **Record.** Each step is in `identity.suspensions` with the reason and the admin, and in the audit log as `organisation.suspended`, `organisation.restored`, `user.suspended` or `user.restored`.
+
 ## Consequences
 
-- Routes are added to `docs/api/additions.json`: `POST /uploads` and `GET /staff/documents/{id}/file` (task 3); `POST /verification-cases/{id}/resubmit` (task 4); user suspension comes with its task.
+- Routes are added to `docs/api/additions.json`: `POST /uploads` and `GET /staff/documents/{id}/file` (task 3); `POST /verification-cases/{id}/resubmit` (task 4); `POST /staff/users/{id}/suspension` (task 6).
 - A second encryption key joins the secret store, beside `mfa-key` (ADR 0006).
 - An upload is not part of a case until it has passed the checks. A failed check is shown to the owner with its reason.
 - ClamAV needs a container in the local environment and in staging, and its signature updates need network access.
