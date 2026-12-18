@@ -1,13 +1,11 @@
 import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type INestApplication, RequestMethod } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { ModulesContainer } from '@nestjs/core';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ACCESS_RULE, type AccessRule } from './common/access';
 import type { MemberRole, Principal, StaffRole } from './common/session';
+import { type AppRoute, appRoutes } from './testing/app-routes';
 import { createTestApp, TEST_USER_HEADER } from './testing/test-app';
 import { startTestDb, type TestDb } from './testing/test-db';
 
@@ -49,31 +47,6 @@ function fromCaller(caller: string): Expected {
   const roles = caller.toLowerCase().split(', ').map((r) => r.replace(/ /g, '_'));
   if (roles.every((r) => (MEMBER_ROLES as readonly string[]).includes(r))) return { kind: 'member', roles: roles as MemberRole[], verified: false };
   throw new Error(`No mapping for the Caller "${caller}": extend fromCaller in route-matrix.test.ts`);
-}
-
-interface AppRoute { method: string; path: string; name: string; rule: AccessRule | undefined }
-
-// Every route the app serves, read from the controllers' metadata.
-function appRoutes(app: INestApplication): AppRoute[] {
-  const routes: AppRoute[] = [];
-  for (const module of app.get(ModulesContainer).values()) {
-    for (const wrapper of module.controllers.values()) {
-      const cls = wrapper.metatype as (new (...args: never[]) => object) | null;
-      if (cls === null || typeof cls !== 'function') continue;
-      const base = String(Reflect.getMetadata(PATH_METADATA, cls) ?? '');
-      for (const name of Object.getOwnPropertyNames(cls.prototype)) {
-        const handler = (cls.prototype as Record<string, unknown>)[name];
-        if (name === 'constructor' || typeof handler !== 'function') continue;
-        const sub = Reflect.getMetadata(PATH_METADATA, handler) as string | undefined;
-        if (sub === undefined) continue;
-        const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod];
-        const path = '/' + [base, sub].filter((p) => p !== '' && p !== '/').join('/');
-        const rule = (Reflect.getMetadata(ACCESS_RULE, handler) ?? Reflect.getMetadata(ACCESS_RULE, cls)) as AccessRule | undefined;
-        routes.push({ method, path, name: `${cls.name}.${name}`, rule });
-      }
-    }
-  }
-  return routes;
 }
 
 let testDb: TestDb;

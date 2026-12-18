@@ -194,6 +194,17 @@ async function expectValue(db, name, sql, params, check) {
     UPDATE platform.audit_log SET details = '{"amount": 999999}' WHERE id = ${second};
     ALTER TABLE platform.audit_log ENABLE TRIGGER audit_append_only;`);
   await expectValue(db, 'a changed audit row breaks the chain check, which names it', "SELECT platform.audit_first_break() AS b", [], v => String(v.b) === String(second));
+  // 16_audit_retention.sql: rows are kept at least 24 months (FR-PLT-45, TC-PLT-45, SRS 9.3); there is no purge path.
+  await db.exec(`ALTER TABLE platform.audit_log DISABLE TRIGGER audit_append_only;
+    UPDATE platform.audit_log SET occurred_at = now() - interval '23 months' WHERE id = ${second};
+    ALTER TABLE platform.audit_log ENABLE TRIGGER audit_append_only;`);
+  await expectError(db, 'an audit row 23 months old cannot be deleted', 'DELETE FROM platform.audit_log WHERE id = $1', [second], /append-only/);
+  await expectError(db, 'the audit log cannot be truncated, even by its owner', 'TRUNCATE platform.audit_log', [], /append-only/);
+  await expectValue(db, 'no application role may delete or truncate audit rows',
+    `SELECT bool_or(has_table_privilege(r, 'platform.audit_log', 'DELETE') OR has_table_privilege(r, 'platform.audit_log', 'TRUNCATE')) AS any
+       FROM unnest(ARRAY['app_user', 'app_public', 'app_service']) AS r`, [], v => v.any === false);
+  await expectValue(db, 'no database function deletes or truncates audit rows',
+    `SELECT count(*)::int AS n FROM pg_proc WHERE prosrc ~* '(delete\\s+from|truncate)[^;]*audit_log'`, [], v => v.n === 0);
   await expectOk(db, 'outbox event written', "INSERT INTO platform.outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('order',$1,'order.paid','{}')", [ord.id]);
   await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 8); // 7 from the spec, plus the required documents (migration 13)
 

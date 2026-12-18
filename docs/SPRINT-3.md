@@ -54,6 +54,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
 9. **Audit (FR-PLT-45, NFR-SEC-06; TC-PLT-45, TC-NFR-SEC-06).**
    - Check every privileged action added this sprint writes an audit row.
    - Add the 24-month retention check: no purge path for younger rows.
+   - Built: `docs/api/audit-inventory.json` and its test (every changing route and every staff route classified; each Sprint 3 route called and its rows checked), and migration 16, which closes the one purge path found, `TRUNCATE` by the table owner (ADR 0005).
 
 ## Decided at sprint start (ADR 0008)
 - Levels: `full` for sellers and enterprises, `basic` for business buyers.
