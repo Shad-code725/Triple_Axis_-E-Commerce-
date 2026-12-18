@@ -62,6 +62,12 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
 - Design: proposed by engineering, approved before it is built.
 - ADR 0008 lists smaller points as proposed until they are confirmed: the SLA clock, resubmission, restore, owner access to files, expiry and ClamAV.
 
+## Decided on 18 December 2026 (ADR 0008, migration 15)
+- An officer cannot decide a case for an organisation they belong to; the refusal is audited.
+- A suspended seller's live listings are hidden from buyers and shown again on restore, unchanged.
+- The lock applies when a seller sends a draft for review; the database rule at approval stays as the backstop.
+- Bidding is verified-only (FR-PLT-09).
+
 ## Waiting on others
 - Verification officers recruited by Sprint 3 (Project Plan risk register).
 - Usability participants recruited two sprints ahead of the Sprint 3 test.

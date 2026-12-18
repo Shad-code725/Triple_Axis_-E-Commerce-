@@ -381,6 +381,40 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
   await as('app_user', C, uC);
   const resub = await one('SELECT identity.resubmit_case($1) AS done', [cCase.id]);
   if (resub.done === true) ok('the owner resubmits after a request for information'); else bad('the owner resubmits', 'refused');
+
+  // ---------------------------------------------------------------- owner's decisions (migration 15)
+  // An officer who belongs to the organisation cannot decide its case, whatever the role.
+  await as(null);
+  await member(C, uO, 'stock_clerk');
+  await as('app_service');
+  await expectRefused('an officer cannot decide a case for an organisation they belong to',
+    "UPDATE identity.verification_cases SET status = 'rejected', decided_by = $2, decision_reason = 'x' WHERE id = $1", [cCase.id, uO]);
+  await as(null);
+  await q("UPDATE identity.memberships SET status = 'removed' WHERE organisation_id = $1 AND user_id = $2", [C, uO]);
+  // A suspended seller's live listings are hidden from buyers, not changed, and shown again on restore.
+  await q(`UPDATE identity.organisations SET verification_status = 'suspended', suspended_at = now(), suspended_by = $2,
+                  suspension_reason = 'check', status_before_suspension = 'verified' WHERE id = $1`, [A, uO]);
+  await as('app_user', null, uS);
+  await expectCount("a shopper does not see a suspended seller's listing", 'SELECT 1 FROM catalog.products WHERE id = $1', [pA], 0);
+  await expectCount("a shopper does not see its variants or prices",
+    'SELECT 1 FROM catalog.variants WHERE id = $1 UNION ALL SELECT 1 FROM catalog.price_rules WHERE variant_id = $1', [vA], 0);
+  await as('app_user', BB, uBB);
+  await expectCount("a verified buyer does not see a suspended seller's listing", 'SELECT 1 FROM catalog.products WHERE id = $1', [pA], 0);
+  await as('app_public');
+  await expectCount("the public does not see a suspended seller's listing", 'SELECT 1 FROM catalog.products WHERE id = $1', [pA], 0);
+  await as('app_user', A, uA);
+  await expectCount('the suspended seller still sees its own listing', "SELECT 1 FROM catalog.products WHERE id = $1 AND status = 'active'", [pA], 1);
+  await as(null);
+  await q(`UPDATE identity.organisations SET verification_status = 'verified', suspended_at = NULL, suspended_by = NULL,
+                  suspension_reason = NULL, status_before_suspension = NULL WHERE id = $1`, [A]);
+  await as('app_user', null, uS);
+  await expectCount('restored, the listing is shown again', 'SELECT 1 FROM catalog.products WHERE id = $1', [pA], 1);
+  // Bids come from verified sellers only (FR-PLT-09).
+  await as('app_user', C, uC);
+  await expectRefused('an unverified seller cannot bid',
+    `INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key)
+     VALUES ($1,$2,$3,90000,7,current_date + 30,'c-1')`, [rOpen, C, uC]);
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }

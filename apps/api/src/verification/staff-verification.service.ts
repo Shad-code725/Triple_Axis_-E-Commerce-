@@ -95,6 +95,22 @@ export class StaffVerificationService {
     );
     const c = locked.rows[0];
     if (c === undefined) throw new ApiError('not_found');
+    // An officer never decides for an organisation they belong to (product owner, 18 December 2026). The
+    // refusal is audited even though the request rolls back (ApiError.refusalAudit); migration 15 holds it too.
+    const member = await db.query(`SELECT 1 FROM identity.memberships WHERE organisation_id = $1 AND user_id = $2 AND status = 'active'`, [
+      c.organisation_id,
+      officerId,
+    ]);
+    if ((member.rowCount ?? 0) > 0) {
+      const refused = new ApiError('forbidden', 'You cannot decide a case for an organisation you belong to. Another officer must decide it.');
+      refused.refusalAudit = {
+        action: 'verification_case.decision_refused',
+        subjectType: 'verification_case',
+        subjectId: id,
+        details: { organisation_id: c.organisation_id, decision, why: 'officer_is_member' },
+      };
+      throw refused;
+    }
     if (c.status === 'approved' || c.status === 'rejected') throw new ApiError('verification_conflict', WHY_NOT[c.status]);
     if (c.status === 'needs_info' && decision !== 'rejected') {
       throw new ApiError('verification_conflict', 'The owner has been asked for more information; the case can only be rejected until they resubmit.');

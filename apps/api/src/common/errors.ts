@@ -31,10 +31,20 @@ export interface FieldError {
   message: string;
 }
 
+export interface RefusalAudit {
+  action: string;
+  subjectType: string;
+  subjectId?: string | null;
+  details?: Record<string, unknown>;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   // For rate_limited: seconds until the caller may try again, sent as Retry-After.
   retryAfterSeconds?: number;
+  // A refused privileged action that must be on the audit log although the request rolls back
+  // (FR-PLT-45). The transaction interceptor writes it in a transaction of its own after the rollback.
+  refusalAudit?: RefusalAudit;
 
   constructor(
     readonly code: ErrorCode,

@@ -1,6 +1,8 @@
 import { type CallHandler, type ExecutionContext, Injectable, type NestInterceptor, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { from, lastValueFrom, type Observable } from 'rxjs';
+import { writeAudit } from '../audit/audit.service';
+import { ApiError } from '../common/errors';
 import { type ApiRequest, requestContext } from '../common/request-context';
 import { DatabaseService } from './database.service';
 
@@ -31,11 +33,22 @@ export class TransactionInterceptor implements NestInterceptor {
       userId: req.principal?.userId,
       requestId: req.requestId,
     };
-    return from(
-      this.db.transaction(settings, async (client) => {
-        const store = requestContext.getStore() ?? { requestId: req.requestId };
-        return requestContext.run({ ...store, db: client, userId: settings.userId, orgId: settings.orgId }, () => lastValueFrom<unknown, undefined>(next.handle(), { defaultValue: undefined }));
-      }),
-    );
+    const run = async () => {
+      try {
+        return await this.db.transaction(settings, async (client) => {
+          const store = requestContext.getStore() ?? { requestId: req.requestId };
+          return requestContext.run({ ...store, db: client, userId: settings.userId, orgId: settings.orgId }, () => lastValueFrom<unknown, undefined>(next.handle(), { defaultValue: undefined }));
+        });
+      } catch (e) {
+        // The request rolled back and its connection is free again: a refusal that must be audited is
+        // written now, under the same role and caller, before the error reaches the client.
+        if (e instanceof ApiError && e.refusalAudit !== undefined) {
+          const audit = e.refusalAudit;
+          await this.db.transaction(settings, (client) => writeAudit(client, settings, audit));
+        }
+        throw e;
+      }
+    };
+    return from(run());
   }
 }

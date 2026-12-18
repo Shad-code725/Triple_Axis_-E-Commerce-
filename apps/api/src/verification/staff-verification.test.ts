@@ -196,3 +196,29 @@ describe('decisions (FR-PLT-07, TC-PLT-07)', () => {
     ]);
   });
 });
+
+describe("an officer's own organisation (decision of 18 Dec 2026)", () => {
+  it('refuses a decision on a case for an organisation the officer belongs to, leaves the case pending and audits the refusal', async () => {
+    await testDb.db.query(`INSERT INTO identity.memberships (organisation_id, user_id, role) VALUES ($1, $2, 'accountant')`, [SOON, OLGA]);
+    const res = await decide(cases.soon ?? '', { decision: 'rejected', reason: 'Not a real business.' }).expect(403);
+    expect(res.body.code).toBe('forbidden');
+    const after = await testDb.db.query(`SELECT status, decided_by FROM identity.verification_cases WHERE id = $1`, [cases.soon]);
+    expect(after.rows).toEqual([{ status: 'pending', decided_by: null }]);
+    const audit = await testDb.db.query(
+      `SELECT actor_user_id, subject_type, subject_id, details FROM platform.audit_log WHERE action = 'verification_case.decision_refused'`,
+    );
+    expect(audit.rows).toEqual([
+      {
+        actor_user_id: OLGA,
+        subject_type: 'verification_case',
+        subject_id: cases.soon,
+        details: { organisation_id: SOON, decision: 'rejected', why: 'officer_is_member', request_id: expect.any(String) },
+      },
+    ]);
+  });
+
+  it('lets the officer decide once the membership has ended', async () => {
+    await testDb.db.query(`UPDATE identity.memberships SET status = 'removed' WHERE organisation_id = $1 AND user_id = $2`, [SOON, OLGA]);
+    await decide(cases.soon ?? '', { decision: 'rejected', reason: 'The registration certificate is unreadable.' }).expect(200);
+  });
+});
