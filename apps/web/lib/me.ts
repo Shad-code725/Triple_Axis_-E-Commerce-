@@ -23,7 +23,7 @@ export interface Me {
 }
 
 // The account type an organisation stands for (FR-PLT-01): an enterprise, a seller, or a business buyer.
-export function typeOf(m: Membership): AccountType {
+export function typeOf(m: Pick<Membership, 'kind' | 'is_seller'>): AccountType {
   if (m.kind === 'enterprise') return 'enterprise';
   return m.is_seller ? 'seller' : 'business_buyer';
 }

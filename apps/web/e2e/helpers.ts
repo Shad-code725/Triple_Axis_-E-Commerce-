@@ -44,7 +44,7 @@ export function totp(base32Secret: string, offsetSteps = 0): string {
 }
 
 // An account made through the API, for tests about sign-in rather than sign-up.
-export async function registerByApi(request: APIRequestContext, accountType = 'shopper'): Promise<{ phone: string; userId: string }> {
+export async function registerByApi(request: APIRequestContext, accountType = 'shopper', organisationName = 'End To End Ltd'): Promise<{ phone: string; userId: string }> {
   const phone = newPhone();
   const res = await request.post('/api/v1/auth/register', {
     data: {
@@ -55,26 +55,55 @@ export async function registerByApi(request: APIRequestContext, accountType = 's
       terms_version: 'draft',
       privacy_version: 'draft',
       age_18: true,
-      ...(accountType === 'shopper' ? {} : { organisation_name: 'End To End Ltd' }),
+      ...(accountType === 'shopper' ? {} : { organisation_name: organisationName }),
     },
   });
   expect(res.status()).toBe(201);
   return { phone, userId: ((await res.json()) as { user_id: string }).user_id };
 }
 
-export async function grantAdmin(userId: string): Promise<void> {
+// The local database as its owner, for setting up what no screen does (staff roles, aged cases).
+export async function withDb<T>(fn: (db: Client) => Promise<T>): Promise<T> {
   const db = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL ?? 'postgres://mercado_owner:mercado_owner@127.0.0.1:5432/mercado' });
   await db.connect();
   try {
-    await db.query(`INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, 'admin') ON CONFLICT DO NOTHING`, [userId]);
+    return await fn(db);
   } finally {
     await db.end();
   }
 }
+
+export async function grantStaff(userId: string, role: 'admin' | 'verification_officer'): Promise<void> {
+  await withDb((db) => db.query(`INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, role]));
+}
+
+export const grantAdmin = (userId: string) => grantStaff(userId, 'admin');
 
 export async function signInWithPassword(page: Page, phone: string, next?: string): Promise<void> {
   await page.goto(next === undefined ? '/sign-in' : `/sign-in?next=${encodeURIComponent(next)}`);
   await page.getByLabel('Mobile number or email').fill(phone);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+// A new admin, signed in: password, then the first authenticator and its recovery codes (NFR-SEC-03).
+export async function signInAsNewAdmin(page: Page, request: APIRequestContext, next = '/admin'): Promise<{ userId: string }> {
+  const { phone, userId } = await registerByApi(request);
+  await grantAdmin(userId);
+  await signInWithPassword(page, phone, next);
+  const key = (await page.getByTestId('setup-key').textContent()) ?? '';
+  await page.getByLabel('Code from your app').fill(totp(key));
+  await page.getByRole('button', { name: 'Finish setting up' }).click();
+  await page.getByRole('button', { name: 'I have saved them, continue' }).click();
+  await page.waitForURL((url) => url.pathname + url.search === next);
+  return { userId };
+}
+
+// A new verification officer, signed in with a password (officers have no required second factor).
+export async function signInAsNewOfficer(page: Page, request: APIRequestContext, next = '/admin/verification'): Promise<{ userId: string }> {
+  const { phone, userId } = await registerByApi(request);
+  await grantStaff(userId, 'verification_officer');
+  await signInWithPassword(page, phone, next);
+  await page.waitForURL((url) => url.pathname === next);
+  return { userId };
 }

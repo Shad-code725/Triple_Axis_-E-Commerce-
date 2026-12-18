@@ -15,7 +15,8 @@ export interface Problem {
   retryAfterSeconds: number | null;
 }
 
-export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; problem: Problem };
+// `etag` is the version a later PATCH names in If-Match (ADR 0004), where the route sends one.
+export type ApiResult<T> = { ok: true; status: number; data: T; etag: string | null } | { ok: false; problem: Problem };
 
 const OFFLINE: Problem = {
   status: 0,
@@ -25,20 +26,26 @@ const OFFLINE: Problem = {
   retryAfterSeconds: null,
 };
 
-export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown, csrf?: string): Promise<ApiResult<T>> {
-  const result = await send<T>(method, path, body, csrf);
-  // A browser that is still signed in must send its session's CSRF token with every POST (DB spec 10.1),
+export type Method = 'GET' | 'POST' | 'PATCH';
+
+// `org` names the organisation the caller acts for (X-Organisation-Id), which member routes need;
+// `ifMatch` the version a change is made to.
+export async function api<T>(method: Method, path: string, body?: unknown, csrf?: string, org?: string, ifMatch?: string): Promise<ApiResult<T>> {
+  const result = await send<T>(method, path, body, csrf, org, ifMatch);
+  // A browser that is still signed in must send its session's CSRF token with every change (DB spec 10.1),
   // even on the sign-up and sign-in screens. The screens do not hold it, so read it once from /me and retry.
-  if (result.ok || method !== 'POST' || csrf !== undefined || result.problem.status !== 403) return result;
+  if (result.ok || method === 'GET' || csrf !== undefined || result.problem.status !== 403) return result;
   const me = await send<{ csrf_token: string | null }>('GET', 'me');
   if (!me.ok || me.data.csrf_token === null) return result;
-  return send<T>(method, path, body, me.data.csrf_token);
+  return send<T>(method, path, body, me.data.csrf_token, org, ifMatch);
 }
 
-async function send<T>(method: 'GET' | 'POST', path: string, body?: unknown, csrf?: string): Promise<ApiResult<T>> {
+async function send<T>(method: Method, path: string, body?: unknown, csrf?: string, org?: string, ifMatch?: string): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (csrf !== undefined) headers['X-CSRF-Token'] = csrf;
+  if (org !== undefined) headers['X-Organisation-Id'] = org;
+  if (ifMatch !== undefined) headers['If-Match'] = ifMatch;
   let res: Response;
   try {
     res = await fetch(`/api/v1/${path}`, { method, headers, credentials: 'same-origin', ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -47,7 +54,7 @@ async function send<T>(method: 'GET' | 'POST', path: string, body?: unknown, csr
   }
   const text = await res.text();
   const json: unknown = text === '' ? null : safeJson(text);
-  if (res.ok) return { ok: true, status: res.status, data: json as T };
+  if (res.ok) return { ok: true, status: res.status, data: json as T, etag: res.headers.get('ETag') };
   const p = (json ?? {}) as Partial<{ code: string; detail: string; title: string; errors: FieldError[] }>;
   const retry = res.headers.get('Retry-After');
   return {
