@@ -298,6 +298,15 @@ async function expectValue(db, name, sql, params, check) {
   await expectValue(db, 'and restores them', "SELECT status || coalesce(suspension_reason, '') AS s FROM identity.users WHERE id = $1", [shopperU], v => v.s === 'active');
   await expectValue(db, 'every suspension and restore is kept with its reason', "SELECT count(*)::int AS n FROM identity.suspensions WHERE reason <> ''", [], v => v.n === 6);
   await expectError(db, 'the suspension history is append-only', 'UPDATE identity.suspensions SET reason = $1', ['changed'], /append-only/);
+  // 17_append_only_truncate.sql: row triggers do not fire on TRUNCATE, so each append-only table refuses it with a
+  // statement trigger, even for its owner (these checks run as the owner). CASCADE is the widest form an owner could
+  // run; the error must name the table itself, so a refusal from a table it cascades to does not count.
+  for (const t of ['identity.consents', 'identity.trust_events', 'identity.verification_case_events', 'identity.suspensions',
+    'catalog.stock_movements', 'orders.order_lines', 'orders.order_status_history', 'payments.ledger_entries',
+    'payments.invoices', 'rfq.awards']) {
+    await expectError(db, `${t} cannot be truncated, even by its owner`, `TRUNCATE ${t} CASCADE`, [],
+      new RegExp(`^${t.replace('.', '\\.')} is append-only$`));
+  }
 
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).
