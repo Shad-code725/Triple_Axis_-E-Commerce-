@@ -26,7 +26,7 @@ const OFFLINE: Problem = {
   retryAfterSeconds: null,
 };
 
-export type Method = 'GET' | 'POST' | 'PATCH';
+export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 // `org` names the organisation the caller acts for (X-Organisation-Id), which member routes need;
 // `ifMatch` the version a change is made to.
@@ -48,7 +48,9 @@ async function send<T>(method: Method, path: string, body?: unknown, csrf?: stri
   if (ifMatch !== undefined) headers['If-Match'] = ifMatch;
   let res: Response;
   try {
-    res = await fetch(`/api/v1/${path}`, { method, headers, credentials: 'same-origin', ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    // no-store: answers are live account data, and an ETag (the version for If-Match) can cover less than
+    // the whole answer (GET /me's covers the profile, not the memberships), so a revalidated copy could be stale.
+    res = await fetch(`/api/v1/${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   } catch {
     return { ok: false, problem: OFFLINE };
   }

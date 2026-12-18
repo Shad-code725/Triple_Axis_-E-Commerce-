@@ -38,6 +38,15 @@ export function BackOffice() {
             </div>
           </Card>
         ) : null}
+        {admin ? (
+          <Card title="Audit log" description="Search privileged actions and check that the log has not been tampered with.">
+            <div>
+              <ButtonLink href="/admin/audit" variant="secondary">
+                Open the audit log
+              </ButtonLink>
+            </div>
+          </Card>
+        ) : null}
       </div>
     </>
   );
