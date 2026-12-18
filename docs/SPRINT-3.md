@@ -50,7 +50,7 @@ Decisions: ADR 0008 (levels, suspension of organisations and people, application
    - for the officer: the queue in the console, and the case with its documents and the decision
    - for the admin: suspend and restore
    - with e2e tests, TC-PLT-08 and 43 among them
-   - Built: `/get-verified` runs the owner's case, `/admin/verification` the officer's queue, case and decision, `/admin/suspension` suspend and restore, with `e2e/verification.spec.ts` (ADR 0008, "Where the person meets it"). Open: a staff route to find an organisation or person by name.
+   - Built: `/get-verified` runs the owner's case, `/admin/verification` the officer's queue, case and decision, `/admin/suspension` suspend and restore, with `e2e/verification.spec.ts` (ADR 0008, "Where the person meets it"). Admins enter an organisation's or person's ID to suspend or restore; a search by name was left for later (product owner, 18 December 2026).
 9. **Audit (FR-PLT-45, NFR-SEC-06; TC-PLT-45, TC-NFR-SEC-06).**
    - Check every privileged action added this sprint writes an audit row.
    - Add the 24-month retention check: no purge path for younger rows.
