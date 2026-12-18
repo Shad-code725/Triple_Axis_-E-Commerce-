@@ -24,6 +24,8 @@ pnpm --filter @mercado-atlas/shared --filter @mercado-atlas/api build
 pnpm --filter @mercado-atlas/api start   # http://localhost:3001/readyz answers {"status":"ok"}
 ```
 
+To sign in by hand, run `pnpm local:demo-accounts` once the API is up: it registers one account per role through the API and grants the staff roles (see `docs/TRY-IT-LOCALLY.md`). It refuses any database or API that is not on this machine.
+
 `pnpm local:setup` is safe to run again. It applies only new migrations, repeats the grants, and seeds only an empty database.
 
 ## Stop and reset

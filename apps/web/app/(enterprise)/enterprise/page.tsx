@@ -1,8 +1,8 @@
+import type { Metadata } from 'next';
+import { SidePage } from '../../../components/site/side-page';
+
+export const metadata: Metadata = { title: 'Procure · Mercado Atlas' };
+
 export default function Page() {
-  return (
-    <main className="mx-auto max-w-screen-md p-4">
-      <h1 className="text-xl font-semibold">Procure</h1>
-      <p className="mt-2 text-sm">Enterprise procurement (B2E). Placeholder until R3.</p>
-    </main>
-  );
+  return <SidePage title="Procure" description="Requests for quotes for your organisation." soon="Requests for quotes open in release 3." />;
 }

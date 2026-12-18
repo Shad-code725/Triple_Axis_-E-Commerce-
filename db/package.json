@@ -8,7 +8,8 @@
     "migrate": "node-pg-migrate up --migrations-dir schema --migrations-table pgmigrations --check-order",
     "bundle": "node bundle.mjs",
     "seed": "node seed/seed.mjs",
-    "setup:local": "node setup-local.mjs"
+    "setup:local": "node setup-local.mjs",
+    "demo-accounts": "node demo-accounts.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

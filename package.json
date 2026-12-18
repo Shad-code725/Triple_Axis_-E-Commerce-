@@ -16,6 +16,7 @@
     "db:seed": "pnpm --filter @mercado-atlas/db seed",
     "local:up": "docker compose up -d --wait",
     "local:setup": "pnpm --filter @mercado-atlas/db setup:local",
+    "local:demo-accounts": "pnpm --filter @mercado-atlas/db demo-accounts",
     "local:down": "docker compose down",
     "local:reset": "docker compose down --volumes && docker compose up -d --wait"
   },

@@ -1,8 +1,8 @@
+import type { Metadata } from 'next';
+import { SidePage } from '../../../components/site/side-page';
+
+export const metadata: Metadata = { title: 'Business Console · Mercado Atlas' };
+
 export default function Page() {
-  return (
-    <main className="mx-auto max-w-screen-md p-4">
-      <h1 className="text-xl font-semibold">Business Console</h1>
-      <p className="mt-2 text-sm">Seller workspace. Dashboard arrives in Sprint 4.</p>
-    </main>
-  );
+  return <SidePage title="Business Console" description="Your shop's workspace." soon="Listings and stock are still being built (release 1, catalogue and seller console). Until then, get verified and set up your team from your account." />;
 }

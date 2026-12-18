@@ -29,6 +29,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   Suspend or restore
                 </Link>
               </li>
+              <li>
+                <Link href="/admin/audit" className="flex min-h-11 items-center px-2 text-ink no-underline hover:underline">
+                  Audit log
+                </Link>
+              </li>
+              <li>
+                <Link href="/account" className="flex min-h-11 items-center px-2 text-ink no-underline hover:underline">
+                  Your account
+                </Link>
+              </li>
             </ul>
           </nav>
         </div>

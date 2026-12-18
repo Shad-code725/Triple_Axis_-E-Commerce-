@@ -1,8 +1,8 @@
+import type { Metadata } from 'next';
+import { SidePage } from '../../../components/site/side-page';
+
+export const metadata: Metadata = { title: 'Restock · Mercado Atlas' };
+
 export default function Page() {
-  return (
-    <main className="mx-auto max-w-screen-md p-4">
-      <h1 className="text-xl font-semibold">Restock</h1>
-      <p className="mt-2 text-sm">Business buyer wholesale (B2B). Placeholder until R2.</p>
-    </main>
-  );
+  return <SidePage title="Restock" description="Wholesale buying for your business." soon="Wholesale ordering opens in release 2." />;
 }

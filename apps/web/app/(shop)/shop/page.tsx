@@ -1,8 +1,8 @@
+import type { Metadata } from 'next';
+import { SidePage } from '../../../components/site/side-page';
+
+export const metadata: Metadata = { title: 'Shop · Mercado Atlas' };
+
 export default function Page() {
-  return (
-    <main className="mx-auto max-w-screen-md p-4">
-      <h1 className="text-xl font-semibold">Shop</h1>
-      <p className="mt-2 text-sm">Shopper storefront (B2C). Placeholder until R2.</p>
-    </main>
-  );
+  return <SidePage title="Shop" description="Buy from verified sellers in Kigali." soon="The storefront opens in release 2." />;
 }
