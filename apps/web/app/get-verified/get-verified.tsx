@@ -1,17 +1,18 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { SideIcon } from '../../components/site/side-icon';
 import { Alert, ButtonLink, Card, PageHeader, VerificationBadge } from '../../components/ui';
 import { accountType, type AccountType } from '../../lib/account-types';
 import { api, summary, type Problem } from '../../lib/api';
 import { type Me, type Membership, SIDE_HOME, typeOf } from '../../lib/me';
+import { VerificationCase } from './verification-case';
 
 // What the status means for the organisation, in plain words (FR-PLT-08).
 const STATUS_TEXT: Record<Membership['verification_status'], string> = {
   unverified: 'We have not received your documents yet.',
-  pending: 'A verification officer is checking your documents.',
+  pending: 'Your check is open. A verification officer decides once every item is in and checked.',
   verified: 'Your business is verified.',
   rejected: 'Your documents were not accepted. You can send them again.',
   suspended: 'This organisation is suspended. Contact support to find out why and what to do.',
@@ -58,37 +59,23 @@ export function GetVerified() {
           </div>
         </Card>
       ) : (
-        owned.map((m) => <Organisation key={m.organisation_id} m={m} />)
+        owned.map((m) => <Organisation key={m.organisation_id} m={m} csrf={me.csrf_token ?? undefined} />)
       )}
     </>
   );
 }
 
-function Organisation({ m }: { m: Membership }) {
+function Organisation({ m, csrf }: { m: Membership; csrf: string | undefined }) {
   const type = typeOf(m);
   const info = accountType(type);
+  // The status as the organisation's own page reports it, so it moves as the case does.
+  const [status, setStatus] = useState<Membership['verification_status']>(m.verification_status);
+  const onStatus = useCallback((s: Membership['verification_status']) => setStatus(s), []);
   return (
-    <Card title={m.organisation_name} description={info === undefined ? undefined : `${info.label} account`} actions={<VerificationBadge status={m.verification_status} />}>
-      <p className="text-sm">{STATUS_TEXT[m.verification_status]}</p>
-      {m.verification_status === 'verified' || LOCKED[type] === undefined ? null : <p className="text-sm text-ink-muted">{LOCKED[type]}</p>}
-      {m.verification_status === 'verified' || m.verification_status === 'suspended' || info === undefined ? null : (
-        <>
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">What we need from you</h3>
-            <ul className="flex flex-col gap-2 text-sm">
-              {info.documents.map((d) => (
-                <li key={d} className="flex items-center gap-2 rounded-control border border-line p-3">
-                  <SideIcon type="shield" className="size-5 shrink-0 text-primary" />
-                  {d}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <Alert tone="info" title="Uploading documents opens soon">
-            You cannot send documents from here yet. When upload opens, this page is where you send them and follow your check.
-          </Alert>
-        </>
-      )}
+    <Card title={m.organisation_name} description={info === undefined ? undefined : `${info.label} account`} actions={<VerificationBadge status={status} />}>
+      <p className="text-sm">{STATUS_TEXT[status]}</p>
+      {status === 'verified' || LOCKED[type] === undefined ? null : <p className="text-sm text-ink-muted">{LOCKED[type]}</p>}
+      {m.verification_status === 'verified' || type === 'shopper' ? null : <VerificationCase org={m.organisation_id} type={type} csrf={csrf} onStatus={onStatus} />}
       <div>
         <ButtonLink href={SIDE_HOME[type]} variant="secondary">
           Continue to your {info?.label.toLowerCase() ?? ''} home

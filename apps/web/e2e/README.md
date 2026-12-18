@@ -8,8 +8,10 @@ Playwright tests that drive the landing page, the two-step sign-up, the phone ch
 | sign-in | wrong password, `next` limited to this site, the authenticator and recovery-code steps, an admin's first authenticator (NFR-SEC-03, TC-NFR-SEC-03) |
 | password reset | a code by SMS sets a new password and the old one stops working (FR-PLT-03) |
 | landing and two-step sign-up | `/` leads to the account choice, a choice is required, step 2 carries the type and can change it, sign-up without a known type returns to step 1 (FR-PLT-01) |
-| verification page | after sign-in an unverified seller, enterprise or business buyer owner lands on `/get-verified` with the documents for its type and no upload yet; a shopper goes to `/shop`; signed out, it asks for sign-in and returns (FR-PLT-08, ADR 0008) |
-| accessibility | an axe WCAG 2.1 A and AA scan of every public screen at 1280 and 360 px, and of the verification page |
+| verification page | after sign-in an unverified seller, enterprise or business buyer owner lands on `/get-verified` with the documents for its type and **Start verification**; a shopper goes to `/shop`; signed out, it asks for sign-in and returns (FR-PLT-08, ADR 0008) |
+| verification case | the owner starts a check, sends files and sees each checked or refused with the reason, saves the shop location; a case goes from a request for more information to approval, then the organisation is suspended and restored and a person suspended and restored, each in the audit log; a rejected owner sees the reason and starts again (FR-PLT-07, FR-PLT-08, FR-PLT-44; TC-PLT-07, TC-PLT-08, TC-PLT-44) |
+| verification queue | cases due soonest first with time waited and left, the late one flagged; officers only (FR-PLT-43, TC-PLT-43) |
+| accessibility | an axe WCAG 2.1 A and AA scan of every public screen at 1280 and 360 px, of the verification page with a case open, and of the queue, the case and the suspend screen |
 | 360 px layout | no sideways scroll and controls at least 44 px tall on every screen (TC-INT-01) |
 
 ## Running
@@ -21,4 +23,4 @@ Playwright tests that drive the landing page, the two-step sign-up, the phone ch
 3. Build and start the web app: `pnpm --filter @mercado-atlas/web build`, then `API_URL=http://localhost:3001 pnpm --filter @mercado-atlas/web exec next start -p 3000 &`.
 4. Run: `WEB_URL=http://localhost:3000 API_LOG=/tmp/api.log pnpm --filter @mercado-atlas/web e2e`.
 
-The admin test grants the role directly in the database with `MIGRATION_DATABASE_URL` (default: the local owner role). If Chromium is missing, run `pnpm --filter @mercado-atlas/web exec playwright install chromium`.
+The staff tests grant the admin and verification officer roles, and one backdates a case, directly in the database with `MIGRATION_DATABASE_URL` (default: the local owner role). If Chromium is missing, run `pnpm --filter @mercado-atlas/web exec playwright install chromium`.

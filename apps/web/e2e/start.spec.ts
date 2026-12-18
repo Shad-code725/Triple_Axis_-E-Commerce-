@@ -77,8 +77,8 @@ test.describe('after sign-in, verification by account type (FR-PLT-08, ADR 0008)
       const org = page.getByRole('region', { name: 'End To End Ltd' }).or(page.locator('section', { has: page.getByRole('heading', { name: 'End To End Ltd' }) }));
       await expect(org.getByText('Unverified')).toBeVisible();
       for (const d of docs) await expect(org.getByText(d, { exact: true })).toBeVisible();
-      // Upload is not open yet, and the page says so rather than offering a form that does nothing.
-      await expect(org.getByText('Uploading documents opens soon')).toBeVisible();
+      // Nothing to upload into until the owner starts the check (task 8; e2e/verification.spec.ts goes on from here).
+      await expect(org.getByRole('button', { name: 'Start verification' })).toBeVisible();
       await expect(page.locator('input[type=file]')).toHaveCount(0);
       expect(await axe(page)).toEqual([]);
       await org.getByRole('link', { name: /^Continue to your/ }).click();
