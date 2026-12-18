@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { isUuid } from '@mercado-atlas/shared';
+import type { PoolClient } from 'pg';
 import { requestContext } from '../common/request-context';
 import { currentDb } from '../db/database.service';
 
@@ -23,17 +24,26 @@ export interface AuditEntry {
 @Injectable()
 export class AuditService {
   async record(entry: AuditEntry): Promise<void> {
-    if (!ACTION.test(entry.action)) throw new Error(`audit action ${entry.action} must read <subject>.<verb>`);
-    if (!SUBJECT_TYPE.test(entry.subjectType)) throw new Error(`audit subject type ${entry.subjectType} is not snake_case`);
-    if (entry.subjectId !== undefined && entry.subjectId !== null && !isUuid(entry.subjectId)) throw new Error(`audit subject id ${entry.subjectId} is not a uuid`);
-
     const ctx = requestContext.getStore();
-    const details = { ...(entry.details ?? {}), request_id: ctx?.requestId ?? null };
-    // No RETURNING: app_user may write audit rows but not read them back (07_rls.sql).
-    await currentDb().query(
-      `INSERT INTO platform.audit_log (actor_user_id, actor_org_id, action, subject_type, subject_id, details)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-      [ctx?.userId ?? null, ctx?.orgId ?? null, entry.action, entry.subjectType, entry.subjectId ?? null, JSON.stringify(details)],
-    );
+    await writeAudit(currentDb(), { userId: ctx?.userId, orgId: ctx?.orgId, requestId: ctx?.requestId }, entry);
   }
+}
+
+// The one place an audit row is written: record() inside the request, and the transaction interceptor for
+// a refusal it writes after the request rolled back.
+export async function writeAudit(
+  db: Pick<PoolClient, 'query'>,
+  actor: { userId?: string | undefined; orgId?: string | undefined; requestId?: string | undefined },
+  entry: AuditEntry,
+): Promise<void> {
+  if (!ACTION.test(entry.action)) throw new Error(`audit action ${entry.action} must read <subject>.<verb>`);
+  if (!SUBJECT_TYPE.test(entry.subjectType)) throw new Error(`audit subject type ${entry.subjectType} is not snake_case`);
+  if (entry.subjectId !== undefined && entry.subjectId !== null && !isUuid(entry.subjectId)) throw new Error(`audit subject id ${entry.subjectId} is not a uuid`);
+  const details = { ...(entry.details ?? {}), request_id: actor.requestId ?? null };
+  // No RETURNING: app_user may write audit rows but not read them back (07_rls.sql).
+  await db.query(
+    `INSERT INTO platform.audit_log (actor_user_id, actor_org_id, action, subject_type, subject_id, details)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+    [actor.userId ?? null, actor.orgId ?? null, entry.action, entry.subjectType, entry.subjectId ?? null, JSON.stringify(details)],
+  );
 }

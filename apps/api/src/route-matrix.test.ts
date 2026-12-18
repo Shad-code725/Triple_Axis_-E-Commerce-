@@ -142,10 +142,15 @@ afterAll(async () => {
   await testDb?.stop();
 });
 
+// Routes the verification lock closes (FR-PLT-09), whatever their Caller column says.
+const verifiedOnly = (JSON.parse(readFileSync(join(DOCS, 'verified-only.json'), 'utf8')) as { routes: Array<{ method: string; path: string }> }).routes;
+const isVerifiedOnly = (method: string, path: string) => verifiedOnly.some((v) => v.method === method && shape(v.path) === shape(path));
+
 const callerOf = (r: AppRoute): Expected => {
   const row = catalogue.find((c) => c.method === r.method && shape(c.path) === shape(r.path));
   if (row === undefined) throw new Error(`${r.method} ${r.path} is not in the catalogue`);
-  return fromCaller(row.caller);
+  const want = fromCaller(row.caller);
+  return want.kind === 'member' && isVerifiedOnly(r.method, r.path) ? { ...want, verified: true } : want;
 };
 
 describe('TC-PLT-04 route matrix', () => {
@@ -157,6 +162,15 @@ describe('TC-PLT-04 route matrix', () => {
   it('every route is in the endpoint catalogue', () => {
     const missing = routes.filter((r) => !catalogue.some((c) => c.method === r.method && shape(c.path) === shape(r.path)));
     expect(missing.map((r) => `${r.method} ${r.path}`)).toEqual([]);
+  });
+
+  it('every verified-only route is in the catalogue and is a member route', () => {
+    expect(verifiedOnly.length).toBeGreaterThan(0);
+    for (const v of verifiedOnly) {
+      const row = catalogue.find((c) => c.method === v.method && shape(c.path) === shape(v.path));
+      expect(row, `${v.method} ${v.path} is not in the catalogue`).toBeDefined();
+      expect(row?.caller.startsWith('Staff') || ['Public', 'Signed in', 'Infrastructure', 'Provider'].includes(row?.caller ?? ''), `${v.method} ${v.path}`).toBe(false);
+    }
   });
 
   it("every route's access rule is its Caller column", () => {

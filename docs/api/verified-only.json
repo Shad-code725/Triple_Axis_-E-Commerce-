@@ -1,0 +1,20 @@
+{
+  "source": "Catalogue routes that FR-PLT-09's verification lock closes until the caller's organisation is Verified: the API answers verification_required (DB spec 10.1). The route matrix test (TC-PLT-04) reads this file; a route listed here must be in endpoints.json or additions.json, and must be declared verified-only when it is built.",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/seller/products/{id}/submit",
+      "why": "FR-PLT-09, sellers publishing listings. Product owner, 18 December 2026: the lock applies when a seller sends a draft for review; the database rule at approval (migration 14) stays as the backstop."
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/rfqs/{id}/bids",
+      "why": "FR-PLT-09, suppliers placing bids. Product owner, 18 December 2026; the database holds it too (migration 15, rfq.bids)."
+    },
+    {
+      "method": "POST",
+      "path": "/enterprise/rfqs/{id}/publish",
+      "why": "FR-PLT-09, enterprises publishing RFQs."
+    }
+  ]
+}
