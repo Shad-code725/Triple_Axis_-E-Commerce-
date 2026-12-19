@@ -37,6 +37,11 @@
     { "method": "POST", "path": "/staff/users/{id}/suspension", "sprint": 3, "audit": ["user.suspended", "user.restored"] },
     { "method": "GET", "path": "/staff/categories", "sprint": 4, "not_audited": "Lists categories for the admin screen; reads only." },
     { "method": "POST", "path": "/staff/categories", "sprint": 4, "audit": ["category.created"] },
-    { "method": "PATCH", "path": "/staff/categories/{id}", "sprint": 4, "audit": ["category.updated"], "note": "Written only when a field actually changes." }
+    { "method": "PATCH", "path": "/staff/categories/{id}", "sprint": 4, "audit": ["category.updated"], "note": "Written only when a field actually changes." },
+    { "method": "POST", "path": "/seller/products", "sprint": 4, "not_audited": "Creates a draft in the seller's own catalogue; drafts are not privileged actions (ADR 0009)." },
+    { "method": "PATCH", "path": "/seller/products/{id}", "sprint": 4, "not_audited": "Edits the seller's own draft or rejected product (ADR 0009)." },
+    { "method": "POST", "path": "/seller/products/{id}/submit", "sprint": 4, "audit": ["product.submitted"] },
+    { "method": "POST", "path": "/seller/products/{id}/variants", "sprint": 4, "not_audited": "Adds a variant to the seller's own draft; its opening stock is a stock movement (ADR 0009)." },
+    { "method": "PATCH", "path": "/seller/variants/{id}", "sprint": 4, "not_audited": "Edits a variant of the seller's own draft, its list price and unit cost (ADR 0009)." }
   ]
 }

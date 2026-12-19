@@ -25,6 +25,7 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
    - Channel visibility is `b2c`, `b2b`, `b2e`; an unknown channel is a 422.
    - Images: upload through the checked upload path (type, size, malware scan, re-encoding that strips location metadata), then attach to the product.
    - The verification lock answers `verification_required` on submit for an unverified seller (ADR 0008).
+   - Built (routes; images follow as task 3b): `apps/api/src/catalog/products.*`, with `products.test.ts` (8 tests: channels, attribute values, variants with price, opening stock and unit cost, the 422 on submit, If-Match, the verification lock, the audit row, no change once in review, one seller never reaching another's products). `GET /seller/products/{id}` was added so the console can open one product. Choices recorded in ADR 0009: only a draft or a rejected product changes; sending for review is audited, draft edits are not; attribute values are checked against the category; a unit cost can be changed but not removed.
 4. **Stock and inventory value (FR-SEL-02; TC-SEL-02).**
    - `GET /seller/stock`: on hand, reserved, available, reorder point and a low-stock flag per variant.
    - Inventory value = the sum of on-hand quantity × unit cost, labelled "Stock you own". A variant with no unit cost is listed as not counted, never guessed.

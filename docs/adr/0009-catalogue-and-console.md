@@ -37,5 +37,11 @@ The documents leave these points open or in tension:
 - Migration 17 holds the rules: `catalog.variant_costs`, `catalog.product_images` (a seller may delete its own photos, the third kind of row the API deletes after cart lines and addresses, ADR 0003), the required-attribute shape, the tree rule, `catalog.create_category` and `catalog.update_category` for admins, and the submit rule. The image limit is the setting `catalog.max_images_per_product`.
 - Until review is settled, the database still lets a verified seller's own role set a product active (07_rls.sql); the API offers no route that does. Sprint 6 decides who makes a listing live and tightens this.
 - Routes are added to `docs/api/additions.json` with this ADR as their decision: `GET /staff/categories`, `POST /staff/categories`, `PATCH /staff/categories/{id}`, `GET /seller/dashboard`, and the image routes.
+- Seller product routes (task 3), engineering choices within the confirmed decisions:
+  - Only a `draft` or `rejected` product, and its variants, can change; anything else answers 409 `product_conflict`. What a seller may change on a listing in review or live is left to Sprint 6 with review.
+  - `POST /seller/products/{id}/submit` writes `product.submitted` to the audit log. Draft edits are not audited: they change nothing anyone else sees.
+  - Attribute values are checked against the category: an unknown key, a number that is not a number, or a choice outside the list is a 422 on `attributes.<key>`.
+  - A unit cost can be changed but not removed, so the inventory value never silently loses a line.
+  - `GET /seller/products/{id}` is added to `docs/api/additions.json`.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

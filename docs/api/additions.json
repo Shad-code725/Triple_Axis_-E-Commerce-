@@ -126,6 +126,13 @@
       "purpose": "Rename, move, reorder, change required attributes, or turn a category off or on, with If-Match",
       "caller": "Staff: admin",
       "decision": "ADR 0009, Admin category routes"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/products/{id}",
+      "purpose": "One of the seller's products with its variants, list prices, stock, unit costs and what still blocks review; carries the ETag PATCH needs",
+      "caller": "Seller",
+      "decision": "ADR 0009, Seller product routes"
     }
   ]
 }
