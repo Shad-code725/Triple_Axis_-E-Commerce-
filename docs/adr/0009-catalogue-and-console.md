@@ -1,0 +1,39 @@
+# ADR 0009: Catalogue and Business Console
+
+- Status: Accepted (unit cost, dashboard on seeded orders); the other points are proposed until confirmed
+- Date: 2026-12-19
+- Decided by: product owner, at the start of Sprint 4
+- Implements: FR-PLT-14, FR-PLT-16, FR-SEL-01, FR-SEL-02, FR-INT-01, NFR-SEC-02; tests TC-PLT-14, TC-PLT-16, TC-SEL-01, TC-SEL-02, TC-INT-01
+- Follows: ADR 0003 (row-level security), ADR 0004 (API conventions), ADR 0005 (audit log), ADR 0008 (verification lock, uploads)
+
+## Context
+
+The documents leave these points open or in tension:
+- **Unit cost.** TC-SEL-02 computes inventory value as "on-hand quantity times unit cost". FR-PLT-14 lists the product's fields with an RWF price and no cost, and the catalog schema has no cost column.
+- **Dashboard before orders.** FR-SEL-01 shows revenue trend, orders and an order queue, and the Project Plan puts it in Sprint 4. Checkout is Sprint 7 and payments Sprint 8. TC-SEL-01 checks the figures "for a seeded seller".
+- **Images.** FR-PLT-14 lists images among a product's fields. The schema has no table for them and the spec's catalogue no route. `mercado-uploads` was set aside for product photos in Sprint 1.
+- **Category administration.** FR-PLT-16 has admins manage the category tree and required attributes. The spec lists only `GET /catalog/categories`. `catalog.categories.required_attributes` is `jsonb` with no stated shape.
+- **Dashboard route.** The spec's catalogue has no seller dashboard route; the Architecture gives dashboard aggregates to the Reporting module.
+- **What makes a listing live.** The spec has `POST /seller/products/{id}/submit` ("send a draft for review") and staff routes to approve or reject. FR-PLT-19 (R2, Sprint 6) holds "flagged or prohibited" listings before they are visible, which reads as if listings that are not flagged need no review.
+
+## Decision (accepted, product owner, 19 December 2026)
+
+- **Unit cost.** Each variant can carry a unit cost in integer RWF, entered by the seller. It lives in its own table, `catalog.variant_costs`, because the public role can read variants and a cost must never reach buyers. Only the seller's organisation and the service role read it. Inventory value is the sum of on-hand quantity × unit cost over variants that have a cost; a variant without one is shown as not counted. The figure is labelled as stock the seller owns (FR-SEL-02).
+- **Dashboard on seeded orders.** The dashboard reads orders now, through the Orders module's interface. The demo world seeds sample orders so TC-SEL-01 can compare its figures with a hand-computed total. Real orders fill it once checkout exists.
+
+## Proposed, to confirm
+
+| Question | Proposal |
+|---|---|
+| Images | Up to 8 per product, in order, JPEG, PNG or WebP up to 5 MB. They take the checked upload path of ADR 0008 (signed URL to quarantine, type and size check, malware scan, re-encoding that strips location metadata), then are stored unencrypted in `mercado-uploads`, since listing photos are public. A product needs no image to be sent for review |
+| Required attribute | `{ "key": "voltage", "label": "Voltage", "type": "text" \| "number" \| "choice", "options": [...] }`, `options` only for `choice`. The product's `attributes` holds a value per key. Submitting a product whose category requires a key with no value is a 422 naming the key |
+| Admin category routes | `POST /staff/categories`, `PATCH /staff/categories/{id}`, admin only, each audited. A category is turned off (`active = false`), never deleted, while products use it. A parent cannot be the category itself or one of its descendants |
+| Dashboard route | `GET /seller/dashboard?days=30`, any member of the seller organisation, read only. Revenue counts paid orders only, in integer RWF |
+| Price in Sprint 4 | One list price per variant, stored as a price rule (minimum quantity 1, no buyer) for each channel the product is visible in. Tier breaks, per-buyer lists and contract prices are FR-PLT-15 and FR-SEL-05, in Sprint 6 |
+| Opening stock | Entered with the variant and recorded as a `receive` movement. Other adjustments with a reason are FR-SEL-04, Sprint 6 |
+| Review | This sprint stops at `pending_review`. Whether every listing is reviewed or only flagged ones (FR-PLT-19), and the staff review screens, are settled with the moderation hold in Sprint 6 |
+
+## Consequences
+- Routes are added to `docs/api/additions.json` with this ADR as their decision: `POST /staff/categories`, `PATCH /staff/categories/{id}`, `GET /seller/dashboard`, and the image routes.
+- The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
+- Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

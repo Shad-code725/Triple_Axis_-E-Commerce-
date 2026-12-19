@@ -1,0 +1,60 @@
+# Sprint 4 (Release R1, catalogue and Business Console)
+
+From Project Plan 4.1: categories, products, variants, channel visibility, dashboard, inventory labelling, responsive layout.
+Requirements: FR-PLT-14, FR-PLT-16, FR-SEL-01, FR-SEL-02, FR-INT-01, NFR-SEC-02.
+Closes with: TC-PLT-14, TC-PLT-16, TC-SEL-01, TC-SEL-02 and TC-INT-01 passing.
+Sources: SRS 3.3 (catalogue) and 6 (seller); Architecture 3 (Catalog and Reporting modules) and 5.1 (uploads); DB spec 3.2 (catalog schema), 10.1 (file uploads) and 11 (endpoint catalogue); Test Plan 5.1 and 5.5.
+Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, category administration, what this sprint leaves to Sprint 6).
+
+## Engineering tasks
+1. **Migration 17, catalogue rules.**
+   - `catalog.variant_costs`: the seller's unit cost per variant, in integer RWF. Only the seller's own organisation and the service role can read it; the public role has no grant (ADR 0009).
+   - `catalog.product_images`: images of a product in order, each pointing to a checked file in the public images bucket.
+   - Categories: a parent cannot be the category itself or one of its descendants; `required_attributes` must be a list of attribute definitions (ADR 0009); only admins change categories, through definer functions that write the audit log.
+   - Sending a product for review needs every required attribute of its category (TC-PLT-16) and at least one active variant with an RWF price in each of the product's channels (FR-PLT-14).
+   - RLS on the new tables, schema and RLS checks.
+2. **Categories (FR-PLT-16; TC-PLT-16).**
+   - `GET /catalog/categories` returns the active tree.
+   - Admin routes to create a category, edit it (name, parent, order, required attributes) and turn it off; each is audited.
+   - A product missing a required attribute cannot be submitted (422 that names the attribute).
+3. **Seller products (FR-PLT-14; TC-PLT-14).**
+   - `GET/POST /seller/products`, `PATCH /seller/products/{id}`, `POST /seller/products/{id}/submit`, `POST /seller/products/{id}/variants`, `PATCH /seller/variants/{id}`.
+   - Each variant carries its unit of sale, its RWF price (one list price, stored as a price rule per visible channel), its opening stock (a `receive` movement) and its unit cost.
+   - Channel visibility is `b2c`, `b2b`, `b2e`; an unknown channel is a 422.
+   - Images: upload through the checked upload path (type, size, malware scan, re-encoding that strips location metadata), then attach to the product.
+   - The verification lock answers `verification_required` on submit for an unverified seller (ADR 0008).
+4. **Stock and inventory value (FR-SEL-02; TC-SEL-02).**
+   - `GET /seller/stock`: on hand, reserved, available, reorder point and a low-stock flag per variant.
+   - Inventory value = the sum of on-hand quantity × unit cost, labelled "Stock you own". A variant with no unit cost is listed as not counted, never guessed.
+   - No route, screen or field calls it platform-held stock; a test searches the web app and the API responses for the phrase.
+5. **Dashboard (FR-SEL-01; TC-SEL-01).**
+   - One route for the seller's dashboard (ADR 0009): revenue trend by day, orders by status, channel mix, top products, low-stock alerts and the order queue.
+   - It reads paid and placed orders from the orders schema through the Orders module's interface; until checkout ships (Sprint 7), the demo world seeds sample orders.
+   - TC-SEL-01: the figures for a seeded seller equal a total computed by hand in the test.
+6. **Business Console screens (FR-INT-01; TC-INT-01).**
+   - `/console`: the dashboard. `/console/products`: the list by status. `/console/products/new` and `/console/products/{id}`: the product editor with variants, prices, stock, unit cost and images. `/console/stock`: stock levels and inventory value.
+   - Unverified sellers can prepare drafts; the submit button explains the lock and links to `/get-verified`.
+   - Admin: `/admin/categories`, the category tree and required attributes.
+   - e2e tests at 360 px with the axe scan; TC-INT-01 runs over every screen built so far.
+7. **Tenant isolation and audit (NFR-SEC-02; TC-PLT-45).**
+   - Tests that a seller can never read or change another seller's products, variants, costs, images, stock or dashboard, through the API and through RLS.
+   - The route matrix and the audit inventory cover every new route.
+
+## Decided at sprint start (product owner, 19 December 2026)
+- Inventory value uses a unit cost the seller enters per variant, seen only by their own organisation (TC-SEL-02 as written).
+- The dashboard is built on the orders tables now, with seeded sample orders until checkout exists.
+
+## Proposed in ADR 0009, to confirm
+- Where images are kept, how many a product may have, and whether a product needs one before review.
+- The shape of a required attribute.
+- The admin category routes and the dashboard route, which the spec's catalogue does not list.
+- That this sprint stops at "sent for review": staff review and what makes a listing live come with the moderation hold (FR-PLT-19, Sprint 6).
+
+## Left to later sprints (Project Plan 4.2)
+- Tier prices, minimum order quantities per tier, per-buyer price lists and B2E contract prices (FR-PLT-15, FR-SEL-05; Sprint 6).
+- Stock adjustments with a reason beyond the opening stock, and their history screen (FR-SEL-04; Sprint 6).
+- Search and filters (FR-PLT-17; Sprint 6). CSV import (FR-PLT-18, Should).
+
+## Waiting on others
+- Privacy notice and terms texts from counsel (carried over).
+- Usability participants for the Sprint 8 test.
