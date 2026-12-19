@@ -24,6 +24,9 @@ const catalogue: CatalogueRow[] = ['endpoints.json', 'additions.json'].flatMap((
 const MEMBER_ROLES: readonly MemberRole[] = ['owner', 'manager', 'stock_clerk', 'finance', 'buyer', 'accountant', 'requester', 'approver', 'procurement_officer', 'finance_viewer'];
 const STAFF_ROLES: readonly StaffRole[] = ['verification_officer', 'support_agent', 'admin'];
 const SELLER_ROLES: readonly MemberRole[] = ['owner', 'manager', 'stock_clerk', 'finance', 'buyer', 'accountant'];
+// The Caller "Seller" (DB spec 11: owner, manager, stock_clerk or finance of a seller organisation). A seller
+// organisation also holds buyer and accountant, since a seller may buy (ADR 0007); they are not "Seller".
+const SELLER_CALLER: readonly MemberRole[] = ['owner', 'manager', 'stock_clerk', 'finance'];
 
 // Path parameters compared by position only: /a/{id} and /a/:id are the same route.
 const shape = (path: string) => path.replace(/\{[^}]+\}|:[A-Za-z_]+/g, '{}');
@@ -41,8 +44,8 @@ function fromCaller(caller: string): Expected {
   if (caller === 'Public' || caller === 'Infrastructure') return { kind: 'public' };
   if (caller === 'Signed in') return { kind: 'signed_in' };
   if (caller === 'Member') return { kind: 'member', roles: MEMBER_ROLES, verified: false };
-  if (caller === 'Seller') return { kind: 'member', roles: SELLER_ROLES, verified: false };
-  if (caller === 'Seller: verified') return { kind: 'member', roles: SELLER_ROLES, verified: true };
+  if (caller === 'Seller') return { kind: 'member', roles: SELLER_CALLER, verified: false };
+  if (caller === 'Seller: verified') return { kind: 'member', roles: SELLER_CALLER, verified: true };
   const staff = /^Staff: (.+)$/.exec(caller);
   if (staff?.[1] !== undefined) return { kind: 'staff', roles: staff[1].split(', ').map((r) => r.replace(/ /g, '_') as StaffRole) };
   const roles = caller.toLowerCase().split(', ').map((r) => r.replace(/ /g, '_'));

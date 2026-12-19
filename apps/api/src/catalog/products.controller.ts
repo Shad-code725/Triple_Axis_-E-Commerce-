@@ -10,10 +10,12 @@ import type { ApiRequest } from '../common/request-context';
 import type { MemberRole } from '../common/session';
 import { ZodBodyPipe } from '../common/validation';
 import { ImagesService } from './images.service';
+import { StockService } from './stock.service';
 import { CHANNELS, type ProductStatus, ProductsService, type ProductView } from './products.service';
 
-// The Caller column "Seller": any member of a seller organisation (DB spec 11.1).
-const SELLER: readonly MemberRole[] = ['owner', 'manager', 'stock_clerk', 'finance', 'buyer', 'accountant'];
+// The Caller column "Seller" (DB spec 11): owner, manager, stock_clerk or finance of a seller organisation.
+// Its buyer and accountant (ADR 0007) are not sellers.
+export const SELLER: readonly MemberRole[] = ['owner', 'manager', 'stock_clerk', 'finance'];
 const STATUSES: readonly ProductStatus[] = ['draft', 'pending_review', 'active', 'paused', 'rejected'];
 
 const Rwf = z.number().int('Whole Rwandan francs.').min(0).max(1_000_000_000);
@@ -200,5 +202,23 @@ export class CatalogImagesController {
   async file(@Res({ passthrough: true }) res: Response, @Param('id') iid: string) {
     // Kept briefly, since a listing can be hidden (a suspended seller, migration 15).
     return sendFile(res, await this.images.file(id(iid)), 'public, max-age=300');
+  }
+}
+
+// DB spec 11.2: GET /seller/stock, "Stock levels with low-stock flags" (Seller), with the value of the stock
+// the seller owns (FR-SEL-02, TC-SEL-02). ?low=true lists only variants at or under their reorder point.
+// Movements (POST and GET /seller/stock/{variant_id}/movements, FR-SEL-04) come in Release 2.
+@Controller('seller/stock')
+export class SellerStockController {
+  constructor(private readonly stock: StockService) {}
+
+  @Get() @Member(SELLER, { seller: true })
+  list(@Req() req: ApiRequest, @Query() query: Record<string, unknown>) {
+    const q = parseListQuery(query, { filters: ['low'] });
+    const low = q.filters.low;
+    if (low !== undefined && low !== 'true' && low !== 'false') {
+      throw new ApiError('invalid_query', undefined, [{ field: 'low', code: 'invalid', message: 'low is true or false.' }]);
+    }
+    return this.stock.list(org(req), q.limit, q.cursor, low === 'true');
   }
 }

@@ -50,5 +50,9 @@ The documents leave these points open or in tension:
   - Removing a photo deletes its file in the same request; if the store cannot be reached the request fails and the photo stays.
   - Nothing about photos is audited: they change only the seller's own draft.
   - `PRODUCT_IMAGE_MAX_BYTES` may lower the 5 MB limit, never raise it past what migration 17 accepts.
+- Stock (task 4), engineering choices within FR-SEL-02 and DB spec 11.2:
+  - `GET /seller/stock` lists every one of the seller's variants, whatever the product's status, since the stock is the seller's either way. Available is on hand less reserved. A variant is flagged low when available is at or under its reorder point, which is how the spec's `stock.low` event reads ("available stock falls to the reorder point"); with a reorder point of 0, that means out of stock.
+  - The response carries `seller_owned_stock` (`value`, `counted_variants`, `not_counted_variants`) over all the seller's variants, not one page. A variant with no unit cost has `value: null` and is not counted.
+  - "Seller" as a caller means owner, manager, stock_clerk or finance (DB spec section 11). A seller organisation's buyer and accountant (ADR 0007) are refused on seller routes. Task 3 had let them in; corrected in task 4.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

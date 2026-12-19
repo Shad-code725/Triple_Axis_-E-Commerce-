@@ -31,6 +31,7 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
    - `GET /seller/stock`: on hand, reserved, available, reorder point and a low-stock flag per variant.
    - Inventory value = the sum of on-hand quantity × unit cost, labelled "Stock you own". A variant with no unit cost is listed as not counted, never guessed.
    - No route, screen or field calls it platform-held stock; a test searches the web app and the API responses for the phrase.
+   - Built: `GET /seller/stock` (`apps/api/src/catalog/stock.*`) with `stock.test.ts` (8 tests: the levels and flags of a hand-computed seller, seller-owned stock = 704 000 RWF with one variant not counted, paging with the total kept, `low=true`, buyer and accountant refused, another seller's stock never shown, the phrase absent from the response and from the web and API source). The screen comes in task 6, with its own check of the phrase. Also corrected here: the product routes from task 3 and the route matrix let a seller organisation's buyer and accountant in; DB spec section 11 limits "Seller" to owner, manager, stock_clerk and finance.
 5. **Dashboard (FR-SEL-01; TC-SEL-01).**
    - One route for the seller's dashboard (ADR 0009): revenue trend by day, orders by status, channel mix, top products, low-stock alerts and the order queue.
    - It reads paid and placed orders from the orders schema through the Orders module's interface; until checkout ships (Sprint 7), the demo world seeds sample orders.
