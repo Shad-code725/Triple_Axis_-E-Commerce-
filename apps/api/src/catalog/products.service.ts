@@ -31,6 +31,21 @@ export interface VariantView {
   etag: string;
 }
 
+// A product photo (ADR 0009). url is the public address, which answers only while the product is listed;
+// the seller's own console reads the file through GET /seller/products/{id}/images/{imageId}.
+export interface ImageView {
+  id: string;
+  content_type: 'image/jpeg' | 'image/png' | 'image/webp';
+  size_bytes: number;
+  width: number | null;
+  height: number | null;
+  alt_text: string;
+  sort_order: number;
+  url: string;
+  // What PATCH /seller/products/{id}/images/{imageId} needs in If-Match.
+  etag: string;
+}
+
 export interface ProductView {
   id: string;
   category_id: string;
@@ -43,6 +58,7 @@ export interface ProductView {
   created_at: string;
   updated_at: string;
   variants: VariantView[];
+  images: ImageView[];
   // What still stands between this product and review: the empty lists mean it can be sent.
   missing_attributes: string[];
   unpriced_channels: Channel[];
@@ -147,7 +163,7 @@ export class ProductsService {
   async get(id: string, orgId: string, lock = false): Promise<ProductView> {
     const db = currentDb();
     const p = (
-      await db.query<Omit<ProductView, 'variants' | 'missing_attributes' | 'unpriced_channels'>>(
+      await db.query<Omit<ProductView, 'variants' | 'images' | 'missing_attributes' | 'unpriced_channels'>>(
         `SELECT ${PRODUCT_COLUMNS} FROM catalog.products p WHERE p.id = $1 AND p.seller_org_id = $2${lock ? ' FOR UPDATE' : ''}`,
         [id, orgId],
       )
@@ -166,12 +182,20 @@ export class ProductsService {
       )
     ).rows;
     const variants = variantRows.map((v) => ({ ...v, etag: etagOf(v) }));
+    const imageRows = (
+      await db.query<Omit<ImageView, 'url' | 'etag'>>(
+        `SELECT id, content_type, size_bytes, width, height, alt_text, sort_order FROM catalog.product_images
+          WHERE product_id = $1 ORDER BY sort_order, created_at, id`,
+        [id],
+      )
+    ).rows;
+    const images = imageRows.map((i) => ({ ...i, url: `/api/v1/catalog/images/${i.id}`, etag: etagOf(i) }));
     const blockers = (
       await db.query<{ missing: string[]; unpriced: Channel[] }>('SELECT catalog.missing_attributes($1, $2::jsonb) AS missing, catalog.unpriced_channels($3, $4::text[]) AS unpriced', [
         p.category_id, JSON.stringify(p.attributes), id, p.channels,
       ])
     ).rows[0];
-    return { ...p, variants, missing_attributes: blockers?.missing ?? [], unpriced_channels: blockers?.unpriced ?? [] };
+    return { ...p, variants, images, missing_attributes: blockers?.missing ?? [], unpriced_channels: blockers?.unpriced ?? [] };
   }
 
   async create(orgId: string, input: ProductInput): Promise<ProductView> {
@@ -293,11 +317,11 @@ export class ProductsService {
     return this.get(productId, orgId);
   }
 
-  private assertEditable(p: ProductView, message = 'Only a draft or a rejected product can be changed for now.'): void {
+  assertEditable(p: ProductView, message = 'Only a draft or a rejected product can be changed for now.'): void {
     if (!EDITABLE.includes(p.status)) throw new ApiError('product_conflict', message);
   }
 
-  private async touch(productId: string): Promise<void> {
+  async touch(productId: string): Promise<void> {
     await currentDb().query('UPDATE catalog.products SET updated_at = now() WHERE id = $1', [productId]);
   }
 

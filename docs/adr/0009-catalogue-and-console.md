@@ -43,5 +43,12 @@ The documents leave these points open or in tension:
   - Attribute values are checked against the category: an unknown key, a number that is not a number, or a choice outside the list is a 422 on `attributes.<key>`.
   - A unit cost can be changed but not removed, so the inventory value never silently loses a line.
   - `GET /seller/products/{id}` is added to `docs/api/additions.json`.
+- Product photos (task 3b), engineering choices within the confirmed decision:
+  - The photo is checked when it is attached, in the request, rather than by the background checker documents use, so the seller sees at once whether it was accepted. A full product is refused before any scan.
+  - Photos are served through the API: `GET /catalog/images/{id}` for anyone, answering only while the caller may see the product (the product's row-level security, so a draft or a suspended seller's listing gives 404), kept for 5 minutes by caches; and `GET /seller/products/{id}/images/{imageId}` for the seller's own photos, drafts included, never cached. The bucket stays private, as `infra/` built it. A CDN in front is left to the launch infrastructure.
+  - Photos change, like the product, only while it is a draft or rejected. Moving a photo to a place renumbers the others, so the order has no ties.
+  - Removing a photo deletes its file in the same request; if the store cannot be reached the request fails and the photo stays.
+  - Nothing about photos is audited: they change only the seller's own draft.
+  - `PRODUCT_IMAGE_MAX_BYTES` may lower the 5 MB limit, never raise it past what migration 17 accepts.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

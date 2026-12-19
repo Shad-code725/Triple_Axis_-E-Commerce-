@@ -27,7 +27,7 @@
     { "method": "GET", "path": "/staff/audit-log", "sprint": 1, "not_audited": "Reads the audit log; admins only." },
     { "method": "GET", "path": "/staff/audit-log/integrity", "sprint": 1, "not_audited": "Runs the hash chain check; admins only." },
     { "method": "POST", "path": "/organisations/{id}/verification-cases", "sprint": 3, "audit": ["verification_case.submitted"] },
-    { "method": "POST", "path": "/uploads", "sprint": 3, "not_audited": "Issues a signed upload URL only; the file joins a case through the documents route, which is audited." },
+    { "method": "POST", "path": "/uploads", "sprint": 3, "not_audited": "Issues a signed upload URL only; a document joins a case through the documents route, which is audited, and a photo joins a product through the images route." },
     { "method": "POST", "path": "/verification-cases/{id}/documents", "sprint": 3, "audit": ["document.attached"] },
     { "method": "POST", "path": "/verification-cases/{id}/resubmit", "sprint": 3, "audit": ["verification_case.resubmitted"] },
     { "method": "GET", "path": "/staff/verification-cases", "sprint": 3, "not_audited": "Lists cases and document check results; opening a file is audited." },
@@ -42,6 +42,9 @@
     { "method": "PATCH", "path": "/seller/products/{id}", "sprint": 4, "not_audited": "Edits the seller's own draft or rejected product (ADR 0009)." },
     { "method": "POST", "path": "/seller/products/{id}/submit", "sprint": 4, "audit": ["product.submitted"] },
     { "method": "POST", "path": "/seller/products/{id}/variants", "sprint": 4, "not_audited": "Adds a variant to the seller's own draft; its opening stock is a stock movement (ADR 0009)." },
-    { "method": "PATCH", "path": "/seller/variants/{id}", "sprint": 4, "not_audited": "Edits a variant of the seller's own draft, its list price and unit cost (ADR 0009)." }
+    { "method": "PATCH", "path": "/seller/variants/{id}", "sprint": 4, "not_audited": "Edits a variant of the seller's own draft, its list price and unit cost (ADR 0009)." },
+    { "method": "POST", "path": "/seller/products/{id}/images", "sprint": 4, "not_audited": "Adds a checked photo to the seller's own draft or rejected product (ADR 0009)." },
+    { "method": "PATCH", "path": "/seller/products/{id}/images/{imageId}", "sprint": 4, "not_audited": "Describes or reorders a photo of the seller's own draft (ADR 0009)." },
+    { "method": "DELETE", "path": "/seller/products/{id}/images/{imageId}", "sprint": 4, "not_audited": "Removes a photo from the seller's own draft or rejected product (ADR 0009)." }
   ]
 }

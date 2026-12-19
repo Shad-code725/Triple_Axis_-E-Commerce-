@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { isUuid } from '@mercado-atlas/shared';
 import sharp from 'sharp';
-import { type DocumentContentType, DOCUMENTS_CONFIG, type DocumentsConfig } from './documents.config';
+import { type DocumentContentType, DOCUMENTS_CONFIG, type DocumentsConfig, type ImageContentType } from './documents.config';
 import { openFile, sealFile } from './envelope';
-import { sniff } from './file-type';
+import { EXTENSION, sniff } from './file-type';
 import { OBJECT_STORE, type ObjectStore, TooLarge } from './object-store';
 import { SCANNER, type Scanner } from './scanner';
 
@@ -21,6 +21,12 @@ export interface UploadTicket {
 // owner reads (scan_detail); "missing" means nothing was uploaded under that key.
 export type AdmitResult =
   | { status: 'clean'; storageKey: string; contentType: DocumentContentType; sizeBytes: number; dataKeyEnc: Buffer; keyVersion: number }
+  | { status: 'refused'; detail: string }
+  | { status: 'missing' };
+
+// A checked product photo, written to the images bucket (ADR 0009).
+export type AdmitImageResult =
+  | { status: 'clean'; storageKey: string; contentType: ImageContentType; sizeBytes: number; sha256: string; width: number; height: number }
   | { status: 'refused'; detail: string }
   | { status: 'missing' };
 
@@ -55,7 +61,17 @@ export class DocumentIntake {
     return this.config.maxBytes;
   }
 
-  async issueUpload(userId: string, contentType: DocumentContentType, sizeBytes: number, now = new Date()): Promise<UploadTicket> {
+  get imageMaxBytes(): number {
+    return this.config.imageMaxBytes;
+  }
+
+  async issueUpload(
+    userId: string,
+    contentType: DocumentContentType | ImageContentType,
+    sizeBytes: number,
+    now = new Date(),
+    maxBytes = this.config.maxBytes,
+  ): Promise<UploadTicket> {
     const key = `${userId}/${randomUUID()}`;
     const ttl = this.config.uploadUrlTtlSeconds;
     const url = await this.store.signedPut(this.config.quarantineBucket, key, contentType, sizeBytes, ttl);
@@ -65,7 +81,7 @@ export class DocumentIntake {
       method: 'PUT',
       headers: { 'Content-Type': contentType },
       expires_at: new Date(now.getTime() + ttl * 1000).toISOString(),
-      max_bytes: this.config.maxBytes,
+      max_bytes: maxBytes,
     };
   }
 
@@ -78,19 +94,11 @@ export class DocumentIntake {
   // Throws when the store or the scanner cannot be reached: the file then stays in quarantine and the
   // caller may try again. A file is never passed without a scan.
   async admit(userId: string, storageKey: string, sha256: string): Promise<AdmitResult> {
-    if (!this.ownsUpload(userId, storageKey)) return { status: 'missing' };
     const bucket = this.config.quarantineBucket;
-    let file: Buffer | null;
-    try {
-      file = await this.store.get(bucket, storageKey, this.config.maxBytes);
-    } catch (e) {
-      if (!(e instanceof TooLarge)) throw e;
-      await this.store.delete(bucket, storageKey);
-      return { status: 'refused', detail: `The file is larger than ${this.limitText()}.` };
-    }
-    if (file === null) return { status: 'missing' };
+    const file = await this.fetchUpload(userId, storageKey, this.config.maxBytes);
+    if (file.status !== 'found') return file;
 
-    const result = await this.check(file, sha256);
+    const result = await this.check(file.body, sha256);
     if (result.status === 'refused') {
       await this.store.delete(bucket, storageKey);
       return result;
@@ -108,6 +116,78 @@ export class DocumentIntake {
       dataKeyEnc: sealed.dataKeyEnc,
       keyVersion: this.config.keyVersion,
     };
+  }
+
+  // A product photo (ADR 0009): the same checks as a document, at the photo size limit, then re-encoded in
+  // its own format and written unencrypted to the images bucket under a new key. The quarantine copy is
+  // deleted either way. Throws, leaving the upload in quarantine, when the store or the scanner cannot be reached.
+  async admitImage(userId: string, storageKey: string, sha256: string): Promise<AdmitImageResult> {
+    const max = this.config.imageMaxBytes;
+    const file = await this.fetchUpload(userId, storageKey, max);
+    if (file.status !== 'found') return file;
+    const bucket = this.config.quarantineBucket;
+    const refuse = async (detail: string): Promise<AdmitImageResult> => {
+      await this.store.delete(bucket, storageKey);
+      return { status: 'refused', detail };
+    };
+
+    const body = file.body;
+    if (body.length === 0) return refuse('The file is empty.');
+    if (createHash('sha256').update(body).digest('hex') !== sha256.toLowerCase()) return refuse('The file does not match the checksum sent with it. Upload it again.');
+    const type = sniff(body);
+    if (type !== 'image/jpeg' && type !== 'image/png' && type !== 'image/webp') return refuse('The file is not a JPEG, PNG or WebP photo.');
+    const scan = await this.scanner.scan(body);
+    if (!scan.clean) {
+      this.log.warn(`image upload refused by the malware scan: ${scan.signature}`);
+      return refuse('The file failed the malware check.');
+    }
+    let out: { data: Buffer; info: sharp.OutputInfo };
+    try {
+      out = await this.reencodeImage(body, type);
+    } catch {
+      return refuse('The photo could not be read. Upload another.');
+    }
+    if (out.data.length > max) return refuse(`The photo is larger than ${this.mb(max)} once prepared. Upload a smaller one.`);
+
+    const key = `products/${randomUUID()}.${EXTENSION[type]}`;
+    await this.store.put(this.config.imagesBucket, key, out.data, type);
+    await this.store.delete(bucket, storageKey);
+    return {
+      status: 'clean',
+      storageKey: key,
+      contentType: type,
+      sizeBytes: out.data.length,
+      sha256: createHash('sha256').update(out.data).digest('hex'),
+      width: out.info.width,
+      height: out.info.height,
+    };
+  }
+
+  // A stored product photo, or null when it is not in the store.
+  readImage(storageKey: string): Promise<Buffer | null> {
+    return this.store.get(this.config.imagesBucket, storageKey, this.config.imageMaxBytes);
+  }
+
+  // Removes a product photo from the store. A photo already gone is not an error.
+  deleteImage(storageKey: string): Promise<void> {
+    return this.store.delete(this.config.imagesBucket, storageKey);
+  }
+
+  private async fetchUpload(
+    userId: string,
+    storageKey: string,
+    maxBytes: number,
+  ): Promise<{ status: 'found'; body: Buffer } | { status: 'refused'; detail: string } | { status: 'missing' }> {
+    if (!this.ownsUpload(userId, storageKey)) return { status: 'missing' };
+    const bucket = this.config.quarantineBucket;
+    try {
+      const body = await this.store.get(bucket, storageKey, maxBytes);
+      return body === null ? { status: 'missing' } : { status: 'found', body };
+    } catch (e) {
+      if (!(e instanceof TooLarge)) throw e;
+      await this.store.delete(bucket, storageKey);
+      return { status: 'refused', detail: `The file is larger than ${this.mb(maxBytes)}.` };
+    }
   }
 
   async read(doc: StoredDocument): Promise<Buffer> {
@@ -128,7 +208,7 @@ export class DocumentIntake {
       return { status: 'refused', detail: 'The file does not match the checksum sent with it. Upload it again.' };
     }
     const type = sniff(file);
-    if (type === null) return { status: 'refused', detail: 'The file is not a PDF, JPEG or PNG.' };
+    if (type === null || type === 'image/webp') return { status: 'refused', detail: 'The file is not a PDF, JPEG or PNG.' };
 
     const scan = await this.scanner.scan(file);
     if (!scan.clean) {
@@ -152,8 +232,19 @@ export class DocumentIntake {
     return type === 'image/jpeg' ? image.jpeg({ quality: 90 }).toBuffer() : image.png().toBuffer();
   }
 
+  // As reencode, for a photo in any of the three formats, with its size.
+  private reencodeImage(file: Buffer, type: ImageContentType): Promise<{ data: Buffer; info: sharp.OutputInfo }> {
+    const image = sharp(file, { limitInputPixels: this.config.maxImagePixels, failOn: 'error' }).rotate();
+    const typed = type === 'image/jpeg' ? image.jpeg({ quality: 90 }) : type === 'image/png' ? image.png() : image.webp({ quality: 90 });
+    return typed.toBuffer({ resolveWithObject: true });
+  }
+
   private limitText(): string {
-    const mb = this.config.maxBytes / (1024 * 1024);
-    return Number.isInteger(mb) ? `${mb} MB` : `${this.config.maxBytes} bytes`;
+    return this.mb(this.config.maxBytes);
+  }
+
+  private mb(bytes: number): string {
+    const mb = bytes / (1024 * 1024);
+    return Number.isInteger(mb) ? `${mb} MB` : `${bytes} bytes`;
   }
 }

@@ -51,7 +51,7 @@ describe('field cipher (ID and TIN numbers)', () => {
 });
 
 describe('documents configuration', () => {
-  const production = { NODE_ENV: 'production', DOCUMENT_ENCRYPTION_KEY: KEY.toString('base64'), CLAMAV_HOST: 'clamav', S3_QUARANTINE_BUCKET: 'q', S3_DOCUMENTS_BUCKET: 'd' };
+  const production = { NODE_ENV: 'production', DOCUMENT_ENCRYPTION_KEY: KEY.toString('base64'), CLAMAV_HOST: 'clamav', S3_QUARANTINE_BUCKET: 'q', S3_DOCUMENTS_BUCKET: 'd', S3_BUCKET: 'i' };
 
   it('uses local defaults outside production, with no scanner unless one is named', () => {
     const c = documentsConfigFromEnv({});
@@ -65,7 +65,7 @@ describe('documents configuration', () => {
 
   it('refuses to start in production without the key, the scanner or the buckets', () => {
     expect(documentsConfigFromEnv(production).key).toEqual(KEY);
-    for (const name of ['DOCUMENT_ENCRYPTION_KEY', 'CLAMAV_HOST', 'S3_QUARANTINE_BUCKET', 'S3_DOCUMENTS_BUCKET']) {
+    for (const name of ['DOCUMENT_ENCRYPTION_KEY', 'CLAMAV_HOST', 'S3_QUARANTINE_BUCKET', 'S3_DOCUMENTS_BUCKET', 'S3_BUCKET']) {
       expect(() => documentsConfigFromEnv({ ...production, [name]: '' }), name).toThrow(name);
     }
     expect(() => documentsConfigFromEnv({ DOCUMENT_ENCRYPTION_KEY: randomBytes(16).toString('base64') })).toThrow('32 bytes');
