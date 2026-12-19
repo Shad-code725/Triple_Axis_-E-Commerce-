@@ -415,6 +415,40 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
     `INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key)
      VALUES ($1,$2,$3,90000,7,current_date + 30,'c-1')`, [rOpen, C, uC]);
 
+  // ---------------------------------------------------------------- catalogue (17_catalogue.sql, ADR 0009; NFR-SEC-02)
+  // A unit cost is the seller's own business; photos follow their product; only admins change categories.
+  await as('app_user', A, uA);
+  await expectWorks('a seller records the unit cost of its variant', 'INSERT INTO catalog.variant_costs (variant_id, unit_cost) VALUES ($1, 700)', [vA]);
+  await expectWorks('a seller attaches a photo to its product',
+    "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/a-rice', 'h', 'image/jpeg', 1000)", [pA]);
+  const pAdraft = (await one("SELECT id FROM catalog.products WHERE title = 'A draft'")).id;
+  await expectWorks('a seller attaches a photo to its draft',
+    "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/a-draft', 'h', 'image/jpeg', 1000)", [pAdraft]);
+  await expectCount('the seller sees its unit cost', 'SELECT 1 FROM catalog.variant_costs WHERE variant_id = $1', [vA], 1);
+  await expectRefused('a seller cannot add a category', "INSERT INTO catalog.categories (slug, name) VALUES ('mine', 'Mine')");
+  await expectRefused('a seller cannot rename a category', "UPDATE catalog.categories SET name = 'x' WHERE id = $1", [cat]);
+  await expectRefused('a seller cannot call the admin category functions', "SELECT catalog.create_category($1, 'mine', 'Mine', NULL, 0, '[]'::jsonb)", [uA]);
+  await as('app_user', B, uB);
+  await expectCount('another seller does not see the unit cost', 'SELECT 1 FROM catalog.variant_costs WHERE variant_id = $1', [vA], 0);
+  await expectRefused('another seller cannot set the unit cost', 'INSERT INTO catalog.variant_costs (variant_id, unit_cost) VALUES ($1, 1)', [vA]);
+  await expectRefused('another seller cannot change the unit cost', 'UPDATE catalog.variant_costs SET unit_cost = 1 WHERE variant_id = $1', [vA]);
+  await expectRefused('another seller cannot attach a photo to the product',
+    "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/b-on-a', 'h', 'image/jpeg', 1000)", [pA]);
+  await expectRefused("another seller cannot remove the product's photo", 'DELETE FROM catalog.product_images WHERE product_id = $1', [pA]);
+  await expectCount("another seller sees the live listing's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pA], 1);
+  await expectCount("another seller does not see the draft's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pAdraft], 0);
+  await as('app_user', BB, uBB);
+  await expectCount('a buyer does not see the unit cost', 'SELECT 1 FROM catalog.variant_costs', [], 0);
+  await as('app_user', null, uS);
+  await expectCount('a shopper does not see the unit cost', 'SELECT 1 FROM catalog.variant_costs', [], 0);
+  await expectCount("a shopper sees the live listing's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pA], 1);
+  await as('app_public');
+  await expectRefused('the public cannot read unit costs at all', 'SELECT * FROM catalog.variant_costs');
+  await expectCount("the public sees the live listing's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pA], 1);
+  await expectCount("the public does not see the draft's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pAdraft], 0);
+  await as('app_user', A, uA);
+  await expectWorks('the seller removes its own photo', "DELETE FROM catalog.product_images WHERE storage_key = 'images/a-draft'");
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }

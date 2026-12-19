@@ -1,6 +1,6 @@
 # ADR 0009: Catalogue and Business Console
 
-- Status: Accepted (unit cost, dashboard on seeded orders); the other points are proposed until confirmed
+- Status: Accepted
 - Date: 2026-12-19
 - Decided by: product owner, at the start of Sprint 4
 - Implements: FR-PLT-14, FR-PLT-16, FR-SEL-01, FR-SEL-02, FR-INT-01, NFR-SEC-02; tests TC-PLT-14, TC-PLT-16, TC-SEL-01, TC-SEL-02, TC-INT-01
@@ -21,7 +21,7 @@ The documents leave these points open or in tension:
 - **Unit cost.** Each variant can carry a unit cost in integer RWF, entered by the seller. It lives in its own table, `catalog.variant_costs`, because the public role can read variants and a cost must never reach buyers. Only the seller's organisation and the service role read it. Inventory value is the sum of on-hand quantity × unit cost over variants that have a cost; a variant without one is shown as not counted. The figure is labelled as stock the seller owns (FR-SEL-02).
 - **Dashboard on seeded orders.** The dashboard reads orders now, through the Orders module's interface. The demo world seeds sample orders so TC-SEL-01 can compare its figures with a hand-computed total. Real orders fill it once checkout exists.
 
-## Proposed, to confirm
+## Confirmed by the product owner, 19 December 2026 (proposed by engineering)
 
 | Question | Proposal |
 |---|---|
@@ -34,6 +34,8 @@ The documents leave these points open or in tension:
 | Review | This sprint stops at `pending_review`. Whether every listing is reviewed or only flagged ones (FR-PLT-19), and the staff review screens, are settled with the moderation hold in Sprint 6 |
 
 ## Consequences
+- Migration 17 holds the rules: `catalog.variant_costs`, `catalog.product_images` (a seller may delete its own photos, the third kind of row the API deletes after cart lines and addresses, ADR 0003), the required-attribute shape, the tree rule, `catalog.create_category` and `catalog.update_category` for admins, and the submit rule. The image limit is the setting `catalog.max_images_per_product`.
+- Until review is settled, the database still lets a verified seller's own role set a product active (07_rls.sql); the API offers no route that does. Sprint 6 decides who makes a listing live and tightens this.
 - Routes are added to `docs/api/additions.json` with this ADR as their decision: `POST /staff/categories`, `PATCH /staff/categories/{id}`, `GET /seller/dashboard`, and the image routes.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

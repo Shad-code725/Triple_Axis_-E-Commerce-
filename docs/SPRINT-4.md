@@ -13,6 +13,7 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
    - Categories: a parent cannot be the category itself or one of its descendants; `required_attributes` must be a list of attribute definitions (ADR 0009); only admins change categories, through definer functions that write the audit log.
    - Sending a product for review needs every required attribute of its category (TC-PLT-16) and at least one active variant with an RWF price in each of the product's channels (FR-PLT-14).
    - RLS on the new tables, schema and RLS checks.
+   - Built: `db/schema/17_catalogue.sql`, with 25 schema checks and 21 RLS checks.
 2. **Categories (FR-PLT-16; TC-PLT-16).**
    - `GET /catalog/categories` returns the active tree.
    - Admin routes to create a category, edit it (name, parent, order, required attributes) and turn it off; each is audited.
@@ -44,7 +45,7 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
 - Inventory value uses a unit cost the seller enters per variant, seen only by their own organisation (TC-SEL-02 as written).
 - The dashboard is built on the orders tables now, with seeded sample orders until checkout exists.
 
-## Proposed in ADR 0009, to confirm
+## Proposed in ADR 0009, confirmed 19 December 2026
 - Where images are kept, how many a product may have, and whether a product needs one before review.
 - The shape of a required attribute.
 - The admin category routes and the dashboard route, which the spec's catalogue does not list.
