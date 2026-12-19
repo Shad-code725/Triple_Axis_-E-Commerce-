@@ -105,6 +105,27 @@
       "purpose": "Suspend or restore a person, with a reason; a suspended person cannot sign in and their sessions end",
       "caller": "Staff: admin",
       "decision": "ADR 0008, Who is suspended"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/categories",
+      "purpose": "Every category, turned-off ones included, each with its ETag",
+      "caller": "Staff: admin",
+      "decision": "ADR 0009, Admin category routes"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/categories",
+      "purpose": "Create a category with its parent, order and required attributes",
+      "caller": "Staff: admin",
+      "decision": "ADR 0009, Admin category routes"
+    },
+    {
+      "method": "PATCH",
+      "path": "/staff/categories/{id}",
+      "purpose": "Rename, move, reorder, change required attributes, or turn a category off or on, with If-Match",
+      "caller": "Staff: admin",
+      "decision": "ADR 0009, Admin category routes"
     }
   ]
 }

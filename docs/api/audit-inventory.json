@@ -1,5 +1,5 @@
 {
-  "source": "FR-PLT-45, TC-PLT-45: every route that changes something, and every staff route, with the audit actions it writes or why it writes none. The audit inventory test (apps/api/src/audit/audit-inventory.test.ts) fails when a served route is missing here, when an entry names a route the API does not serve, and, for the routes added in Sprint 3, when a call does not write the actions listed. Which account and organisation routes are audited was decided in ADR 0007; verification and suspension in ADR 0008.",
+  "source": "FR-PLT-45, TC-PLT-45: every route that changes something, and every staff route, with the audit actions it writes or why it writes none. The audit inventory test (apps/api/src/audit/audit-inventory.test.ts) fails when a served route is missing here, when an entry names a route the API does not serve, and, for the routes added in Sprint 3, when a call does not write the actions listed. Which account and organisation routes are audited was decided in ADR 0007; verification and suspension in ADR 0008; categories in ADR 0009.",
   "routes": [
     { "method": "POST", "path": "/auth/register", "sprint": 2, "not_audited": "Sign-up: records consents (NFR-CMP-01), not a privileged action (ADR 0007)." },
     { "method": "POST", "path": "/auth/login", "sprint": 2, "not_audited": "Sign-in is not a privileged action (ADR 0007)." },
@@ -34,6 +34,9 @@
     { "method": "GET", "path": "/staff/documents/{id}/file", "sprint": 3, "audit": ["document.viewed"] },
     { "method": "POST", "path": "/staff/verification-cases/{id}/decision", "sprint": 3, "audit": ["verification_case.decided", "verification_case.decision_refused"], "note": "decision_refused when the officer belongs to the organisation (product owner, 18 December 2026); written after the rollback." },
     { "method": "POST", "path": "/staff/organisations/{id}/suspension", "sprint": 3, "audit": ["organisation.suspended", "organisation.restored"] },
-    { "method": "POST", "path": "/staff/users/{id}/suspension", "sprint": 3, "audit": ["user.suspended", "user.restored"] }
+    { "method": "POST", "path": "/staff/users/{id}/suspension", "sprint": 3, "audit": ["user.suspended", "user.restored"] },
+    { "method": "GET", "path": "/staff/categories", "sprint": 4, "not_audited": "Lists categories for the admin screen; reads only." },
+    { "method": "POST", "path": "/staff/categories", "sprint": 4, "audit": ["category.created"] },
+    { "method": "PATCH", "path": "/staff/categories/{id}", "sprint": 4, "audit": ["category.updated"], "note": "Written only when a field actually changes." }
   ]
 }

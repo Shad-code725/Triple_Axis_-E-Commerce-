@@ -27,7 +27,7 @@ The documents leave these points open or in tension:
 |---|---|
 | Images | Up to 8 per product, in order, JPEG, PNG or WebP up to 5 MB. They take the checked upload path of ADR 0008 (signed URL to quarantine, type and size check, malware scan, re-encoding that strips location metadata), then are stored unencrypted in `mercado-uploads`, since listing photos are public. A product needs no image to be sent for review |
 | Required attribute | `{ "key": "voltage", "label": "Voltage", "type": "text" \| "number" \| "choice", "options": [...] }`, `options` only for `choice`. The product's `attributes` holds a value per key. Submitting a product whose category requires a key with no value is a 422 naming the key |
-| Admin category routes | `POST /staff/categories`, `PATCH /staff/categories/{id}`, admin only, each audited. A category is turned off (`active = false`), never deleted, while products use it. A parent cannot be the category itself or one of its descendants |
+| Admin category routes | `POST /staff/categories`, `PATCH /staff/categories/{id}`, admin only, each audited; `GET /staff/categories` lists every category, turned-off ones included, for the admin screen (a read, not audited). A category is turned off (`active = false`), never deleted, while products use it. A parent cannot be the category itself or one of its descendants |
 | Dashboard route | `GET /seller/dashboard?days=30`, any member of the seller organisation, read only. Revenue counts paid orders only, in integer RWF |
 | Price in Sprint 4 | One list price per variant, stored as a price rule (minimum quantity 1, no buyer) for each channel the product is visible in. Tier breaks, per-buyer lists and contract prices are FR-PLT-15 and FR-SEL-05, in Sprint 6 |
 | Opening stock | Entered with the variant and recorded as a `receive` movement. Other adjustments with a reason are FR-SEL-04, Sprint 6 |
@@ -36,6 +36,6 @@ The documents leave these points open or in tension:
 ## Consequences
 - Migration 17 holds the rules: `catalog.variant_costs`, `catalog.product_images` (a seller may delete its own photos, the third kind of row the API deletes after cart lines and addresses, ADR 0003), the required-attribute shape, the tree rule, `catalog.create_category` and `catalog.update_category` for admins, and the submit rule. The image limit is the setting `catalog.max_images_per_product`.
 - Until review is settled, the database still lets a verified seller's own role set a product active (07_rls.sql); the API offers no route that does. Sprint 6 decides who makes a listing live and tightens this.
-- Routes are added to `docs/api/additions.json` with this ADR as their decision: `POST /staff/categories`, `PATCH /staff/categories/{id}`, `GET /seller/dashboard`, and the image routes.
+- Routes are added to `docs/api/additions.json` with this ADR as their decision: `GET /staff/categories`, `POST /staff/categories`, `PATCH /staff/categories/{id}`, `GET /seller/dashboard`, and the image routes.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

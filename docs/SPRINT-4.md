@@ -18,6 +18,7 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
    - `GET /catalog/categories` returns the active tree.
    - Admin routes to create a category, edit it (name, parent, order, required attributes) and turn it off; each is audited.
    - A product missing a required attribute cannot be submitted (422 that names the attribute).
+   - Built: `apps/api/src/catalog` (`GET /catalog/categories`, and `GET`, `POST /staff/categories` and `PATCH /staff/categories/{id}` with If-Match), with `categories.test.ts`; the admin screen `/admin/categories` (tree, add, change, turn off, required details) with `e2e/catalog.spec.ts`. The 422 on submit comes with the product routes in task 3; the database rule is in migration 17. `GET /staff/categories` was added so the admin screen can show turned-off categories.
 3. **Seller products (FR-PLT-14; TC-PLT-14).**
    - `GET/POST /seller/products`, `PATCH /seller/products/{id}`, `POST /seller/products/{id}/submit`, `POST /seller/products/{id}/variants`, `PATCH /seller/variants/{id}`.
    - Each variant carries its unit of sale, its RWF price (one list price, stored as a price rule per visible channel), its opening stock (a `receive` movement) and its unit cost.
