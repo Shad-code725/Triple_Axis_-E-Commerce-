@@ -321,6 +321,20 @@ export class ProductsService {
     if (!EDITABLE.includes(p.status)) throw new ApiError('product_conflict', message);
   }
 
+  // The catalogue's read interface for reports (Architecture 3): the product behind each of the seller's
+  // variants. Variants of other sellers are not returned.
+  async productsOfVariants(orgId: string, variantIds: string[]): Promise<Map<string, { product_id: string; title: string }>> {
+    if (variantIds.length === 0) return new Map();
+    const rows = (
+      await currentDb().query<{ variant_id: string; product_id: string; title: string }>(
+        `SELECT v.id AS variant_id, p.id AS product_id, p.title FROM catalog.variants v JOIN catalog.products p ON p.id = v.product_id
+          WHERE v.id = ANY ($1::uuid[]) AND p.seller_org_id = $2`,
+        [variantIds, orgId],
+      )
+    ).rows;
+    return new Map(rows.map((r) => [r.variant_id, { product_id: r.product_id, title: r.title }]));
+  }
+
   async touch(productId: string): Promise<void> {
     await currentDb().query('UPDATE catalog.products SET updated_at = now() WHERE id = $1', [productId]);
   }

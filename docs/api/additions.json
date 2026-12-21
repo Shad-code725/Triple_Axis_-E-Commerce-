@@ -168,6 +168,13 @@
       "purpose": "The file of a listed product's photo, while the caller may see the product",
       "caller": "Public",
       "decision": "ADR 0009, Images"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/dashboard",
+      "purpose": "The seller dashboard: revenue by day, orders by status, channel mix, top products, low-stock alerts and the order queue, over the last 1 to 90 days",
+      "caller": "Seller organisation: any member",
+      "decision": "ADR 0009, Dashboard route"
     }
   ]
 }

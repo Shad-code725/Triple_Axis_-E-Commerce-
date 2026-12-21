@@ -13,5 +13,7 @@ import { StockService } from './stock.service';
   imports: [DocumentsModule],
   controllers: [CategoriesController, StaffCategoriesController, SellerProductsController, SellerVariantsController, SellerProductImagesController, CatalogImagesController, SellerStockController],
   providers: [CategoriesService, ProductsService, ImagesService, StockService],
+  // Read by the Reporting module for the seller dashboard (ADR 0009).
+  exports: [ProductsService, StockService],
 })
 export class CatalogModule {}

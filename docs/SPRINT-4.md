@@ -36,6 +36,7 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
    - One route for the seller's dashboard (ADR 0009): revenue trend by day, orders by status, channel mix, top products, low-stock alerts and the order queue.
    - It reads paid and placed orders from the orders schema through the Orders module's interface; until checkout ships (Sprint 7), the demo world seeds sample orders.
    - TC-SEL-01: the figures for a seeded seller equal a total computed by hand in the test.
+   - Built: `GET /seller/dashboard?days=30` (1 to 90 days) in `apps/api/src/reporting`, reading orders through `apps/api/src/orders` (`SellerOrdersReader`) and products and stock through the Catalog module. `dashboard.test.ts` (7 tests: revenue of 490 000 RWF computed by hand from nine orders, refunded, cancelled, unpaid and out-of-window orders left out; the trend by Kigali day; orders by status, channel mix and top products; low-stock alerts and the queue with deadlines; a 7-day window; every member of the seller organisation and sellers only; another seller's figures never shown) and `dashboard.seed.test.ts` (the seeded Ikaze Hardware's dashboard agrees with its seeded orders). The demo world seeds 12 sample orders for each verified seller over the last 28 days, with 4 seed checks.
 6. **Business Console screens (FR-INT-01; TC-INT-01).**
    - `/console`: the dashboard. `/console/products`: the list by status. `/console/products/new` and `/console/products/{id}`: the product editor with variants, prices, stock, unit cost and images. `/console/stock`: stock levels and inventory value.
    - Unverified sellers can prepare drafts; the submit button explains the lock and links to `/get-verified`.
@@ -54,6 +55,10 @@ Decisions: ADR 0009 (unit cost, dashboard on seeded orders, product images, cate
 - The shape of a required attribute.
 - The admin category routes and the dashboard route, which the spec's catalogue does not list.
 - That this sprint stops at "sent for review": staff review and what makes a listing live come with the moderation hold (FR-PLT-19, Sprint 6).
+
+## Decided by the product owner, 21 December 2026
+- The sample orders are orders and order lines only, marked `DEMO-`, with no payment or ledger rows; checkout and payments replace them.
+- Revenue counts an order that was paid and was not cancelled or refunded afterwards; a disputed order counts until it is refunded.
 
 ## Left to later sprints (Project Plan 4.2)
 - Tier prices, minimum order quantities per tier, per-buyer price lists and B2E contract prices (FR-PLT-15, FR-SEL-05; Sprint 6).

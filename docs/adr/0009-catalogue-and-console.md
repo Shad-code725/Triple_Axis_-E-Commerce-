@@ -33,6 +33,10 @@ The documents leave these points open or in tension:
 | Opening stock | Entered with the variant and recorded as a `receive` movement. Other adjustments with a reason are FR-SEL-04, Sprint 6 |
 | Review | This sprint stops at `pending_review`. Whether every listing is reviewed or only flagged ones (FR-PLT-19), and the staff review screens, are settled with the moderation hold in Sprint 6 |
 
+## Decided by the product owner, 21 December 2026 (asked by engineering)
+- **Sample orders.** The demo world seeds orders and order lines only, with references starting `DEMO-`. They carry no payment and no ledger entries and do not move stock, so the rule that an order is Paid only after the MoMo callback and a status query agree, and that every money movement is a balanced ledger entry, is not imitated before Sprint 8 decides accounts and fees. Checkout (Sprint 7) and payments (Sprint 8) replace them.
+- **Revenue.** An order counts as revenue when it was paid and was not cancelled or refunded afterwards; a disputed order counts until it is refunded.
+
 ## Consequences
 - Migration 17 holds the rules: `catalog.variant_costs`, `catalog.product_images` (a seller may delete its own photos, the third kind of row the API deletes after cart lines and addresses, ADR 0003), the required-attribute shape, the tree rule, `catalog.create_category` and `catalog.update_category` for admins, and the submit rule. The image limit is the setting `catalog.max_images_per_product`.
 - Until review is settled, the database still lets a verified seller's own role set a product active (07_rls.sql); the API offers no route that does. Sprint 6 decides who makes a listing live and tightens this.
@@ -54,5 +58,11 @@ The documents leave these points open or in tension:
   - `GET /seller/stock` lists every one of the seller's variants, whatever the product's status, since the stock is the seller's either way. Available is on hand less reserved. A variant is flagged low when available is at or under its reorder point, which is how the spec's `stock.low` event reads ("available stock falls to the reorder point"); with a reorder point of 0, that means out of stock.
   - The response carries `seller_owned_stock` (`value`, `counted_variants`, `not_counted_variants`) over all the seller's variants, not one page. A variant with no unit cost has `value: null` and is not counted.
   - "Seller" as a caller means owner, manager, stock_clerk or finance (DB spec section 11). A seller organisation's buyer and accountant (ADR 0007) are refused on seller routes. Task 3 had let them in; corrected in task 4.
+- Dashboard (task 5), engineering choices within the decisions:
+  - Revenue is the order total in whole RWF, on the Kigali day it was paid. The trend lists every day of the window, empty days at 0. Orders by status counts orders placed in the window, by their status now. The channel mix and the top products (by revenue, top 5, grouped by product) use the orders that count as revenue.
+  - The order queue holds what waits on the seller: paid, accepted and packed orders, and credit-term orders still placed (DB spec 5.3 lets them be accepted before payment). Oldest first, 10 shown, with the total. `accept_by` is given while an order still waits to be accepted.
+  - Low-stock alerts are the first 10 variants at or under their reorder point, as in `GET /seller/stock`.
+  - `days` is 1 to 90, default 30. The Caller label for "any member of the seller organisation" is `Seller organisation: any member`, so the buyer and accountant of a seller organisation see it too.
+  - The Reporting module owns the dashboard. It reads orders through the Orders module's `SellerOrdersReader`, and products and stock through the Catalog module's services, never their tables (Architecture 3).
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.

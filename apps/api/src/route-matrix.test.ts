@@ -45,6 +45,8 @@ function fromCaller(caller: string): Expected {
   if (caller === 'Signed in') return { kind: 'signed_in' };
   if (caller === 'Member') return { kind: 'member', roles: MEMBER_ROLES, verified: false };
   if (caller === 'Seller') return { kind: 'member', roles: SELLER_CALLER, verified: false };
+  // ADR 0009: the dashboard is for every member of a seller organisation.
+  if (caller === 'Seller organisation: any member') return { kind: 'member', roles: SELLER_ROLES, verified: false };
   if (caller === 'Seller: verified') return { kind: 'member', roles: SELLER_CALLER, verified: true };
   const staff = /^Staff: (.+)$/.exec(caller);
   if (staff?.[1] !== undefined) return { kind: 'staff', roles: staff[1].split(', ').map((r) => r.replace(/ /g, '_') as StaffRole) };
