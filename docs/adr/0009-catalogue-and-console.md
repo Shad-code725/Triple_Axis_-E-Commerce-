@@ -64,5 +64,11 @@ The documents leave these points open or in tension:
   - Low-stock alerts are the first 10 variants at or under their reorder point, as in `GET /seller/stock`.
   - `days` is 1 to 90, default 30. The Caller label for "any member of the seller organisation" is `Seller organisation: any member`, so the buyer and accountant of a seller organisation see it too.
   - The Reporting module owns the dashboard. It reads orders through the Orders module's `SellerOrdersReader`, and products and stock through the Catalog module's services, never their tables (Architecture 3).
+- Business Console screens (task 6), engineering choices within the decisions:
+  - The console acts for one seller organisation at a time; a person in several picks one. Every member sees the dashboard; Products and Stock are shown to the four seller roles only, and a buyer or accountant who opens them is told why.
+  - The dashboard says its figures come from the sample orders until checkout opens. The revenue trend is drawn as bars with the same figures in a table, so it does not rest on the drawing.
+  - The editor lists what still blocks review (no variant, a missing required detail, a channel without a price) from the product the API returns; the API's 422 on submit stays the rule. An unverified seller sees the verification lock and a link to `/get-verified` instead of the send button.
+  - A listed or in-review product is shown read-only; stock changes after the opening stock are left to Sprint 6 (FR-SEL-04), and the screens say so.
+  - A seller's photos, drafts included, are read with the organisation header through `GET /seller/products/{id}/images/{imageId}` and shown from the browser's memory, not from the public route.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.
