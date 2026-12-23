@@ -17,8 +17,8 @@ Tests: TC-INT-01, the axe WCAG 2.1 AA scans, and the e2e suites of every screen 
    its layout, feel and motion, and build our navigation and screens from what Mercado Atlas does (below).
 3. **Console and admin first**, then the account pages, then the public and sign-in screens.
 4. **Our own colour palette** (FR-INT-02 as written): status colours remain the only strong accents.
-5. **Our own motion**, with the transitions listed below; the product owner asked for engineering's view on
-   them first (given below, to be confirmed).
+5. **Our own motion**, with the transitions listed below: magnetic button on the landing page only,
+   velocity tilt dropped.
 
 ## Our navigation, from our requirements (not the reference's)
 Each section appears only once it is built and only for the roles that may open it.
@@ -60,12 +60,13 @@ stores, riders, comparisons such as "vs last Thursday", scheduled or emailed rep
 avatars and a global search box (search is FR-PLT-17, Sprint 6; the top bar gets it then). A stock grid
 per location waits for locations, which the documents do not define; our stock stays per variant.
 
-## Transitions requested by the product owner (engineering's view, to be confirmed)
+## Transitions (confirmed by the product owner, 23 December 2026)
 All built in CSS (and a little React), animating only transform and opacity so they stay smooth on
 low-end Android phones; 150 to 300 ms; none delays input; with `prefers-reduced-motion` each becomes an
-instant change.
+instant change. Velocity tilt was considered and dropped: decorative, it can cause motion discomfort and
+distracts on screens full of figures.
 
-| Transition | Where we would use it | View |
+| Transition | Where it is used | Decision |
 |---|---|---|
 | Tab pill glide | console and admin navigation, status tabs, the period switch, segmented controls | Yes: the core of the look; it shows where you are |
 | Skeleton handoff | every screen that loads data (dashboard cards, tables, the editor) | Yes: replaces "Loading…" text, keeps the layout still on slow networks; `aria-busy` while loading |
@@ -73,9 +74,7 @@ instant change.
 | Origin-aware pop-ups and menus | organisation switcher, row actions, filter pills, the account menu | Yes: menus grow from the control that opened them |
 | Toggle squash | switches (privacy choices, "only low stock", a variant on sale) | Yes: small and clear |
 | Search expands | the top-bar search once search exists (FR-PLT-17, Sprint 6); at 360 px an icon that opens full width | Yes, when search is built |
-| Magnetic button | one or two main calls to action on the landing page, desktop pointer only | Limited: never in console forms or tables, where a moving target costs precision; no effect on touch |
-| Velocity tilt | at most the shopper's product cards or the landing page | Doubtful: decorative, can cause motion discomfort, distracts in data screens. Suggest leaving it out of console and admin, or out entirely |
+| Magnetic button | one or two main calls to action on the landing page, desktop pointer only | Landing page only: never in console forms or tables, where a moving target costs precision; no effect on touch |
 
 ## Still open
 - The sprint the phase occupies and what moves for it (change request).
-- Confirmation of the transition table above, especially magnetic button and velocity tilt.
