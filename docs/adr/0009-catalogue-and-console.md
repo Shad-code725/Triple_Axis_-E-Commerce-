@@ -70,5 +70,9 @@ The documents leave these points open or in tension:
   - The editor lists what still blocks review (no variant, a missing required detail, a channel without a price) from the product the API returns; the API's 422 on submit stays the rule. An unverified seller sees the verification lock and a link to `/get-verified` instead of the send button.
   - A listed or in-review product is shown read-only; stock changes after the opening stock are left to Sprint 6 (FR-SEL-04), and the screens say so.
   - A seller's photos, drafts included, are read with the organisation header through `GET /seller/products/{id}/images/{imageId}` and shown from the browser's memory, not from the public route.
+- Tenant isolation (task 7), engineering choices within NFR-SEC-02 and TC-NFR-SEC-02:
+  - The suite is one API test over every route that reaches an organisation or another person, not one per module, so a new route cannot be added without a case or a stated reason it reaches no other tenant (`NO_TENANT` in the test). Staff and sign-in routes are left to the route matrix.
+  - The database trusts `app.org_id` as the API sets it, after the API has checked the caller's membership (ADR 0003, ADR 0004). A changed `X-Organisation-Id` is therefore tested through the API, where it must answer 403 `forbidden`.
+  - An identifier carried in a request body rather than the path, another person's upload key, is answered 422 on `storage_key` with code `not_found`, exactly as a made-up key under someone else's id, so it tells A nothing about B. Whether TC-NFR-SEC-02's "403 or 404" should also cover this answer is open with the product owner.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.
