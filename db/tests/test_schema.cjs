@@ -206,7 +206,7 @@ async function expectValue(db, name, sql, params, check) {
   await expectValue(db, 'no database function deletes or truncates audit rows',
     `SELECT count(*)::int AS n FROM pg_proc WHERE prosrc ~* '(delete\\s+from|truncate)[^;]*audit_log'`, [], v => v.n === 0);
   await expectOk(db, 'outbox event written', "INSERT INTO platform.outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('order',$1,'order.paid','{}')", [ord.id]);
-  await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 8); // 7 from the spec, plus the required documents (migration 13)
+  await expectValue(db, 'settings seeded', "SELECT count(*)::int AS n FROM platform.settings", [], v => v.n === 9); // 7 from the spec, plus the required documents (migration 13) and the image limit (migration 17)
 
   // ---- accounts (10_accounts.sql, ADR 0007)
   await expectOk(db, 'the 18+ declaration is a consent purpose', "INSERT INTO identity.consents (user_id, purpose, policy_version, granted) VALUES ($1,'age_18','2026-12',true)", [officerU]);
@@ -298,6 +298,46 @@ async function expectValue(db, name, sql, params, check) {
   await expectValue(db, 'and restores them', "SELECT status || coalesce(suspension_reason, '') AS s FROM identity.users WHERE id = $1", [shopperU], v => v.s === 'active');
   await expectValue(db, 'every suspension and restore is kept with its reason', "SELECT count(*)::int AS n FROM identity.suspensions WHERE reason <> ''", [], v => v.n === 6);
   await expectError(db, 'the suspension history is append-only', 'UPDATE identity.suspensions SET reason = $1', ['changed'], /append-only/);
+
+  // ---- catalogue rules (17_catalogue.sql, ADR 0009; FR-PLT-14, FR-PLT-16, TC-PLT-14, TC-PLT-16)
+  const attrs = JSON.stringify([{ key: 'voltage', label: 'Voltage', type: 'number' }, { key: 'power_source', label: 'Power source', type: 'choice', options: ['Battery', 'Mains'] }]);
+  await expectError(db, 'only an admin creates a category', 'SELECT catalog.create_category($1, $2, $3, NULL, 0, $4::jsonb)', [officerU, 'tools', 'Tools', '[]'], /only an admin manages categories/);
+  const tools = (await q("SELECT catalog.create_category($1, 'tools', 'Tools', NULL, 10, '[]'::jsonb) AS id", [adminU]))[0].id;
+  const drills = (await q('SELECT catalog.create_category($1, $2, $3, $4, 10, $5::jsonb) AS id', [adminU, 'drills', 'Drills', tools, attrs]))[0].id;
+  await expectValue(db, 'an admin builds a category tree with required attributes (TC-PLT-16)', 'SELECT parent_id = $2 AND jsonb_array_length(required_attributes) = 2 AS ok FROM catalog.categories WHERE id = $1', [drills, tools], v => v.ok === true);
+  for (const [name, bad] of [['an attribute needs a key in lower case', [{ key: 'Voltage', label: 'V', type: 'text' }]],
+                             ['an attribute type is text, number or choice', [{ key: 'v', label: 'V', type: 'date' }]],
+                             ['a choice lists its options', [{ key: 'v', label: 'V', type: 'choice' }]],
+                             ['only a choice has options', [{ key: 'v', label: 'V', type: 'text', options: ['a'] }]],
+                             ['attribute keys are unique in a category', [{ key: 'v', label: 'V', type: 'text' }, { key: 'v', label: 'W', type: 'number' }]],
+                             ['an attribute has no unknown fields', [{ key: 'v', label: 'V', type: 'text', unit: 'kg' }]]]) {
+    await expectError(db, name, 'SELECT catalog.update_category($1, $2, NULL, NULL, false, NULL, $3::jsonb, NULL)', [adminU, drills, JSON.stringify(bad)], /categories_required_attributes_shape/);
+  }
+  await expectError(db, 'a category cannot sit under its own subcategory', 'SELECT catalog.update_category($1, $2, NULL, $3, false, NULL, NULL, NULL)', [adminU, tools, drills], /cannot sit under itself/);
+  await expectError(db, 'a category cannot be its own parent', 'SELECT catalog.update_category($1, $2, NULL, $2, false, NULL, NULL, NULL)', [adminU, tools], /cannot sit under itself/);
+  await expectError(db, 'a slug is lower case words joined by hyphens', "SELECT catalog.create_category($1, 'Power Tools', 'Power tools', NULL, 0, '[]'::jsonb)", [adminU], /categories_slug_format/);
+  await expectValue(db, 'an admin moves a category to the top level', 'SELECT catalog.update_category($1, $2, NULL, NULL, true, NULL, NULL, NULL) AS done', [adminU, drills], v => v.done === true);
+  await q('SELECT catalog.update_category($1, $2, NULL, $3, false, NULL, NULL, NULL)', [adminU, drills, tools]);
+  await expectError(db, 'a category is turned off, never deleted, while products use it', 'DELETE FROM catalog.categories WHERE id = $1', [cat], /foreign key/);
+
+  const drill = (await q("INSERT INTO catalog.products (seller_org_id, category_id, title, channels, attributes) VALUES ($1,$2,'Cordless drill', ARRAY['b2c','b2b'], '{\"voltage\": \"18\"}') RETURNING id", [sellerO, drills]))[0].id;
+  await expectError(db, 'a product missing a required attribute cannot be sent for review (TC-PLT-16)', "UPDATE catalog.products SET status = 'pending_review' WHERE id = $1", [drill], /missing required attributes: power_source/);
+  await q(`UPDATE catalog.products SET attributes = attributes || '{"power_source": "Battery"}' WHERE id = $1`, [drill]);
+  await expectError(db, 'a product needs a priced variant before review', "UPDATE catalog.products SET status = 'pending_review' WHERE id = $1", [drill], /no RWF price for channels: b2b, b2c/);
+  const drillV = (await q("INSERT INTO catalog.variants (product_id, sku) VALUES ($1, 'DRILL-18') RETURNING id", [drill]))[0].id;
+  await q("INSERT INTO catalog.price_rules (variant_id, channel, unit_price) VALUES ($1, 'b2c', 68000)", [drillV]);
+  await expectError(db, 'every visible channel needs a price', "UPDATE catalog.products SET status = 'pending_review' WHERE id = $1", [drill], /no RWF price for channels: b2b$/);
+  await q("INSERT INTO catalog.price_rules (variant_id, channel, unit_price) VALUES ($1, 'b2b', 64000)", [drillV]);
+  await expectOk(db, 'a complete product is sent for review', "UPDATE catalog.products SET status = 'pending_review' WHERE id = $1", [drill]);
+  await q('SELECT catalog.update_category($1, $2, NULL, NULL, false, NULL, NULL, false)', [adminU, drills]);
+  await expectError(db, 'no new product goes into a category that is turned off', "INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'Hammer drill')", [sellerO, drills], /turned off/);
+  await expectOk(db, 'products already in a turned-off category keep it', "UPDATE catalog.products SET title = 'Cordless drill 18 V' WHERE id = $1", [drill]);
+  await expectError(db, 'a unit cost is never negative', 'INSERT INTO catalog.variant_costs (variant_id, unit_cost) VALUES ($1, -1)', [drillV], /check/);
+  await expectOk(db, 'a variant carries a unit cost in RWF (TC-SEL-02)', 'INSERT INTO catalog.variant_costs (variant_id, unit_cost) VALUES ($1, 52000)', [drillV]);
+  await expectError(db, 'an image is JPEG, PNG or WebP', "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/x.gif', 'h', 'image/gif', 10)", [drill], /check/);
+  await expectError(db, 'an image is at most 5 MB', "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/big', 'h', 'image/jpeg', 5242881)", [drill], /check/);
+  for (let i = 0; i < 8; i += 1) await q("INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes, sort_order) VALUES ($1, 'images/' || $2, 'h', 'image/jpeg', 1000, $2::int)", [drill, String(i)]);
+  await expectError(db, 'a product has at most 8 images (setting)', "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/9', 'h', 'image/jpeg', 1000)", [drill], /at most 8 images/);
 
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).

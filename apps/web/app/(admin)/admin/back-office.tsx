@@ -39,6 +39,15 @@ export function BackOffice() {
           </Card>
         ) : null}
         {admin ? (
+          <Card title="Categories" description="The category tree sellers choose from, and the details each category asks for.">
+            <div>
+              <ButtonLink href="/admin/categories" variant="secondary">
+                Manage categories
+              </ButtonLink>
+            </div>
+          </Card>
+        ) : null}
+        {admin ? (
           <Card title="Audit log" description="Search privileged actions and check that the log has not been tampered with.">
             <div>
               <ButtonLink href="/admin/audit" variant="secondary">

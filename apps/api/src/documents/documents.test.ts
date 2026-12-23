@@ -106,7 +106,9 @@ describe('POST /uploads', () => {
     await bad({ ...body, content_type: 'image/svg+xml' }, 'content_type');
     await bad({ ...body, size_bytes: 100_001 }, 'size_bytes');
     await bad({ ...body, size_bytes: 0 }, 'size_bytes');
-    await bad({ ...body, purpose: 'product_image' }, 'purpose');
+    await bad({ ...body, purpose: 'avatar' }, 'purpose');
+    // A product photo has its own types: a PDF is not one (ADR 0009).
+    await bad({ ...body, purpose: 'product_image' }, 'content_type');
     await bad({ ...body, storage_key: 'chosen/by/me' }, '(body)');
   });
 });

@@ -34,6 +34,8 @@ async function fingerprint(db) {
     'SELECT id, sku, pack_size FROM catalog.variants ORDER BY id',
     'SELECT id, channel, buyer_org_id, min_qty, unit_price FROM catalog.price_rules ORDER BY id',
     'SELECT variant_id, on_hand, reorder_point FROM catalog.stock_items ORDER BY variant_id',
+    'SELECT id, reference, channel, seller_org_id, status, total FROM orders.orders ORDER BY id',
+    'SELECT id, order_id, variant_id, qty, unit_price, line_total FROM orders.order_lines ORDER BY id',
   ]) parts.push(JSON.stringify((await db.query(sql)).rows));
   return createHash('sha256').update(parts.join('\n')).digest('hex');
 }
@@ -133,6 +135,19 @@ try {
     (await one(a, `SELECT count(*)::int AS n FROM platform.audit_log WHERE action IN ('organisation.verified', 'organisation.rejected', 'organisation.suspended')`)).n
       === (await one(a, `SELECT count(*)::int AS n FROM identity.organisations WHERE verification_status IN ('verified', 'rejected', 'suspended')`)).n
       + (await one(a, `SELECT count(*)::int AS n FROM identity.organisations WHERE verification_status = 'suspended'`)).n);
+  // Sample orders for the seller dashboard (ADR 0009): verified sellers only, totals that add up, no payments.
+  const orders = await one(a, `SELECT count(*)::int AS n, count(DISTINCT seller_org_id)::int AS sellers,
+      bool_and(o.reference LIKE 'DEMO-%') AS marked,
+      bool_and(s.verification_status = 'verified') AS verified,
+      bool_and(o.total = (SELECT sum(l.line_total) FROM orders.order_lines l WHERE l.order_id = o.id)) AS add_up,
+      bool_and(NOT EXISTS (SELECT 1 FROM orders.order_lines l WHERE l.order_id = o.id AND l.line_total <> l.qty * l.unit_price)) AS lines_add_up,
+      bool_and((o.paid_at IS NULL) = (o.status IN ('placed', 'cancelled'))) AS paid_stamped
+    FROM orders.orders o JOIN identity.organisations s ON s.id = o.seller_org_id`);
+  check('sample orders for the verified sellers, marked DEMO-', orders.n === 48 && orders.sellers === 4 && orders.marked && orders.verified, JSON.stringify(orders));
+  check('sample order totals equal their lines, in whole RWF', orders.add_up && orders.lines_add_up, JSON.stringify(orders));
+  check('only orders past payment carry a paid time', orders.paid_stamped, JSON.stringify(orders));
+  const money = await one(a, `SELECT (SELECT count(*) FROM payments.payments)::int + (SELECT count(*) FROM payments.ledger_entries)::int AS n`);
+  check('sample orders carry no payments or ledger entries until Sprint 8', money.n === 0, JSON.stringify(money));
   check('the audit chain is intact after seeding', (await one(a, 'SELECT platform.audit_first_break() AS b')).b === null);
 
   // The demo is visible through RLS the way a visitor would see it (ADR 0003).

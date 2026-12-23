@@ -415,6 +415,69 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
     `INSERT INTO rfq.bids (rfq_id, supplier_org_id, submitted_by, total_price, lead_time_days, valid_until, idempotency_key)
      VALUES ($1,$2,$3,90000,7,current_date + 30,'c-1')`, [rOpen, C, uC]);
 
+  // ---------------------------------------------------------------- catalogue (17_catalogue.sql, ADR 0009; NFR-SEC-02)
+  // A unit cost is the seller's own business; photos follow their product; only admins change categories.
+  await as('app_user', A, uA);
+  await expectWorks('a seller records the unit cost of its variant', 'INSERT INTO catalog.variant_costs (variant_id, unit_cost) VALUES ($1, 700)', [vA]);
+  await expectWorks('a seller attaches a photo to its product',
+    "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/a-rice', 'h', 'image/jpeg', 1000)", [pA]);
+  const pAdraft = (await one("SELECT id FROM catalog.products WHERE title = 'A draft'")).id;
+  await expectWorks('a seller attaches a photo to its draft',
+    "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/a-draft', 'h', 'image/jpeg', 1000)", [pAdraft]);
+  await expectCount('the seller sees its unit cost', 'SELECT 1 FROM catalog.variant_costs WHERE variant_id = $1', [vA], 1);
+  await expectRefused('a seller cannot add a category', "INSERT INTO catalog.categories (slug, name) VALUES ('mine', 'Mine')");
+  await expectRefused('a seller cannot rename a category', "UPDATE catalog.categories SET name = 'x' WHERE id = $1", [cat]);
+  await expectRefused('a seller cannot call the admin category functions', "SELECT catalog.create_category($1, 'mine', 'Mine', NULL, 0, '[]'::jsonb)", [uA]);
+  await as('app_user', B, uB);
+  await expectCount('another seller does not see the unit cost', 'SELECT 1 FROM catalog.variant_costs WHERE variant_id = $1', [vA], 0);
+  await expectRefused('another seller cannot set the unit cost', 'INSERT INTO catalog.variant_costs (variant_id, unit_cost) VALUES ($1, 1)', [vA]);
+  await expectRefused('another seller cannot change the unit cost', 'UPDATE catalog.variant_costs SET unit_cost = 1 WHERE variant_id = $1', [vA]);
+  await expectRefused('another seller cannot attach a photo to the product',
+    "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/b-on-a', 'h', 'image/jpeg', 1000)", [pA]);
+  await expectRefused("another seller cannot remove the product's photo", 'DELETE FROM catalog.product_images WHERE product_id = $1', [pA]);
+  await expectCount("another seller sees the live listing's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pA], 1);
+  await expectCount("another seller does not see the draft's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pAdraft], 0);
+  await as('app_user', BB, uBB);
+  await expectCount('a buyer does not see the unit cost', 'SELECT 1 FROM catalog.variant_costs', [], 0);
+  await as('app_user', null, uS);
+  await expectCount('a shopper does not see the unit cost', 'SELECT 1 FROM catalog.variant_costs', [], 0);
+  await expectCount("a shopper sees the live listing's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pA], 1);
+  await as('app_public');
+  await expectRefused('the public cannot read unit costs at all', 'SELECT * FROM catalog.variant_costs');
+  await expectCount("the public sees the live listing's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pA], 1);
+  await expectCount("the public does not see the draft's photo", 'SELECT 1 FROM catalog.product_images WHERE product_id = $1', [pAdraft], 0);
+  await as('app_user', A, uA);
+  await expectWorks('the seller removes its own photo', "DELETE FROM catalog.product_images WHERE storage_key = 'images/a-draft'");
+
+  // ---------------------------------------------------------------- tenant isolation between sellers (NFR-SEC-02, TC-NFR-SEC-02)
+  // The second line under the API suite (apps/api/src/tenant-isolation.test.ts): seller B, acting as itself,
+  // reaches nothing of seller A's draft, and changes none of A's variants, prices, stock or photos.
+  await as(null);
+  const vAdraft = (await one("INSERT INTO catalog.variants (product_id, sku) VALUES ($1, 'A-DRAFT-1') RETURNING id", [pAdraft])).id;
+  await q('INSERT INTO catalog.stock_items (variant_id, on_hand) VALUES ($1, 5)', [vAdraft]);
+  await q("INSERT INTO catalog.price_rules (variant_id, channel, min_qty, unit_price) VALUES ($1, 'b2c', 1, 2000)", [vAdraft]);
+  await q("INSERT INTO catalog.stock_movements (variant_id, delta, reason) VALUES ($1, 5, 'receive')", [vAdraft]);
+  await q("INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/a-draft-2', 'h', 'image/jpeg', 1000)", [pAdraft]);
+  await as('app_user', B, uB);
+  await expectCount("another seller sees none of seller A's draft: product, variant, price, stock or stock record",
+    `SELECT 1 FROM catalog.products WHERE id = $1 UNION ALL SELECT 1 FROM catalog.variants WHERE id = $2
+     UNION ALL SELECT 1 FROM catalog.price_rules WHERE variant_id = $2 UNION ALL SELECT 1 FROM catalog.stock_items WHERE variant_id = $2
+     UNION ALL SELECT 1 FROM catalog.stock_movements WHERE variant_id = $2`, [pAdraft, vAdraft], 0);
+  await expectCount("another seller sees no stock records of seller A's live listing", 'SELECT 1 FROM catalog.stock_movements WHERE variant_id = $1', [vA], 0);
+  await expectRefused("another seller cannot add a variant to seller A's product", "INSERT INTO catalog.variants (product_id, sku) VALUES ($1, 'B-ON-A')", [pA]);
+  await expectRefused("another seller cannot change seller A's variant", "UPDATE catalog.variants SET sku = 'x' WHERE id = $1", [vA]);
+  await expectRefused("another seller cannot change seller A's price", "UPDATE catalog.price_rules SET unit_price = 1 WHERE variant_id = $1", [vA]);
+  await expectRefused("another seller cannot change seller A's stock", 'UPDATE catalog.stock_items SET on_hand = 0 WHERE variant_id = $1', [vA]);
+  await expectRefused("another seller cannot record stock against seller A's variant", "INSERT INTO catalog.stock_movements (variant_id, delta, reason) VALUES ($1, -5, 'adjust')", [vA]);
+  await expectRefused("another seller cannot change the description of seller A's photo", "UPDATE catalog.product_images SET alt_text = 'x' WHERE product_id = $1", [pA]);
+  await expectRefused("another seller cannot move seller A's draft into its own organisation", 'UPDATE catalog.products SET seller_org_id = $2 WHERE id = $1', [pAdraft, B]);
+  await expectCount("another seller sees none of seller A's order lines", 'SELECT 1 FROM orders.order_lines', [], 0);
+  await as(null);
+  const unchanged = await one(
+    `SELECT (SELECT on_hand FROM catalog.stock_items WHERE variant_id = $1) AS on_hand, (SELECT sku FROM catalog.variants WHERE id = $1) AS sku,
+            (SELECT count(*)::int FROM catalog.stock_movements WHERE variant_id = $1) AS moves, (SELECT seller_org_id FROM catalog.products WHERE id = $2) AS owner`, [vA, pAdraft]);
+  if (unchanged.sku === 'A-RICE' && unchanged.owner === A) ok("seller A's rows are as they were"); else bad("seller A's rows are as they were", JSON.stringify(unchanged));
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
