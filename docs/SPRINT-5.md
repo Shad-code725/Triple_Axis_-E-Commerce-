@@ -21,8 +21,10 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
 2. **ASVS level 2 checklist (NFR-SEC-04; TC-NFR-SEC-04).**
    - `docs/security/ASVS-L2.md`: every level 2 control, each marked Met (with the file, test or CI job that shows it), Not applicable (with the reason) or Gap (with the task that closes it, or the release it is deferred to and who signed).
    - Gaps found here become tasks in this sprint when they are Critical or High (Test Plan 9); others are logged with a severity.
+   - Built: `docs/security/ASVS-L2.md`, against ASVS 5.0.0 as OWASP publishes it (the CSV in github.com/OWASP/ASVS; the checklist cites identifiers, not the wording). 253 level 1 and 2 controls: 121 Met, 78 Not applicable, 54 Gap. No gap is Critical or High under Test Plan 9.1. 21 gaps close in tasks 3 and 6 or in staging; the other 33 form eleven gaps (G1 to G11), six Medium and five Low, each waiting for the product owner's decision or a signed deferral. G6 (a second factor for everyone) differs from NFR-SEC-03, which we follow until the product owner decides.
 3. **Security headers (Architecture security table; ASVS).**
    - A strict content security policy on the web app (no inline script without a nonce), plus HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and frame blocking; the API's JSON answers get the same non-HTML headers.
+   - From the ASVS checklist: `Cache-Control: no-store` on signed-in API answers and pages (V14.2.2, V14.3.2), a `Content-Disposition` file name on product photos (V5.4.1), and no `X-Powered-By` from the API or the web app.
    - Checked by an e2e test that reads the headers, and with no CSP violations reported during the e2e run.
 4. **Coverage by module (NFR-MNT-01; TC-NFR-MNT-01).**
    - Vitest coverage for the API and the shared package, reported per domain module in CI, failing under 70% on any domain module. Payments and ledger (90%) start in Sprint 8.
@@ -31,7 +33,8 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
    - `GET /openapi.json`, built from the routes as they are registered, with their access rule, parameters and problem answers.
    - A contract test validates the document and fails when a route and the document differ; it checks against the route matrix and `docs/api/endpoints.json`.
 6. **Container images and their scan (NFR-SEC-04; TC-NFR-SEC-04).**
-   - Dockerfiles for the API and the web app (non-root user, no secrets in layers), as ECS Fargate needs (ADR 0006).
+   - Dockerfiles for the API and the web app (non-root user, no secrets in layers, no `.git` or test code in the image: V13.4.1, V15.2.3), as ECS Fargate needs (ADR 0006).
+   - A software bill of materials for each image, kept with the CI run (V15.1.2).
    - CI builds both images and scans them; a critical or high finding fails the build, as `pnpm audit` already does for dependencies.
 7. **Dynamic scan, local stand-in (TC-NFR-SEC-04).**
    - An OWASP ZAP baseline scan against the local environment in CI (web app and API), failing on a high finding. The scan of staging waits for staging (below).
