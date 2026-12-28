@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CSRF_HEADER } from '../sessions/session.service';
@@ -133,6 +134,24 @@ describe('everyone else (offered, not required)', () => {
     expect(await audit('mfa.recovery_code_used', seller.userId)).toBe(1);
   });
 
+  // G2 (ASVS V6.5.2): codes are stored with scrypt and a salt each; codes stored the old way (SHA-256 of
+  // the user id and the code) still work once, until replaced.
+  it('stores recovery codes salted and slow, and still takes one stored the old way', async () => {
+    const a = await signUpAndIn(app, 'seller');
+    const { codes } = await enable(a);
+    const stored = await testDb.db.query<{ code_hash: string }>(`SELECT code_hash FROM identity.mfa_recovery_codes WHERE user_id = $1`, [a.userId]);
+    expect(stored.rows).toHaveLength(10);
+    for (const r of stored.rows) expect(r.code_hash).toMatch(/^scrypt\$32768\$8\$3\$/);
+    expect(new Set(stored.rows.map((r) => r.code_hash.split('$')[4])).size).toBe(10);
+
+    const legacy = 'ABCDE-FGHJK';
+    const digest = createHash('sha256').update(`${a.userId}:ABCDEFGHJK`).digest('hex');
+    await testDb.db.query(`INSERT INTO identity.mfa_recovery_codes (user_id, code_hash) VALUES ($1, $2)`, [a.userId, digest]);
+    await http().post('/api/v1/auth/mfa/verify').send({ ticket: (await login(a).expect(200)).body.ticket, recovery_code: legacy }).expect(200);
+    await http().post('/api/v1/auth/mfa/verify').send({ ticket: (await login(a).expect(200)).body.ticket, recovery_code: legacy }).expect(401);
+    await http().post('/api/v1/auth/mfa/verify').send({ ticket: (await login(a).expect(200)).body.ticket, recovery_code: codes[2] }).expect(200);
+  });
+
   it('refuses a code used before (replay)', async () => {
     const a = await signUpAndIn(app, 'seller');
     const { secret } = await enable(a);
@@ -200,6 +219,6 @@ describe('storage', () => {
     expect(Buffer.from(row?.secret_cipher ?? []).includes(fromBase32(secret))).toBe(false);
     const codes = (await testDb.db.query<{ code_hash: string }>(`SELECT code_hash FROM identity.mfa_recovery_codes WHERE user_id = $1`, [a.userId])).rows;
     expect(codes).toHaveLength(10);
-    expect(codes.every((c) => /^[0-9a-f]{64}$/.test(c.code_hash))).toBe(true);
+    expect(codes.every((c) => /^scrypt\$\d+\$\d+\$\d+\$[\w-]{22}\$[\w-]{43}$/.test(c.code_hash))).toBe(true);
   });
 });

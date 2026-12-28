@@ -10,9 +10,9 @@
 
 | | Level 1 | Level 2 | Total |
 |---|---|---|---|
-| Met | 48 | 73 | 121 |
+| Met | 48 | 75 | 123 |
 | Not applicable | 14 | 64 | 78 |
-| Gap | 8 | 46 | 54 |
+| Gap | 8 | 44 | 52 |
 | Total | 70 | 183 | 253 |
 
 - **Met** names the file, test, CI job or document that shows it. "Checked on the running apps" means a request against the local environment on 28 December 2026.
@@ -29,7 +29,7 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 | Sprint 5 task 6, Dockerfiles and image scan | as rated by the scan | V13.4.1, V15.1.2 | That task | Planned |
 | Staging, blocked until the AWS account exists (see "Blocked until an AWS account exists" in `docs/SPRINT-5.md`) | as rated by the scan | V4.1.2, V4.2.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.2, V12.3.3, V12.3.4, V16.4.3 | That task | Planned |
 | G1. Password screening | Medium | V6.1.2, V6.2.4, V6.2.11, V6.2.12 | Refuse common passwords and the documented context words at sign-up and reset, from a list kept in the code (no outside service). A breached-password check against an online service sends part of a hash to a third party, so it needs a decision with counsel (DPPL). Changes what sign-up refuses, so the product owner decides. V6.2.4 is a level 1 control. | Product owner, open |
-| G2. Password and recovery code hashing | Medium | V6.5.2, V11.4.2 | Raise the scrypt cost to current OWASP guidance; the cost is stored with each hash, so an old hash is upgraded at the next sign-in. Store recovery codes with scrypt and a random salt. Nothing visible changes. Proposed for this sprint as a defect fix. | Product owner, open |
+| G2. Password and recovery code hashing | Medium | V6.5.2, V11.4.2 | Closed 28 December 2026 at the product owner's request: scrypt N=2^15, r=8, p=3 with old hashes upgraded at sign-in; recovery codes with scrypt and a random salt. | Closed |
 | G3. Password change and session controls | Medium | V6.2.2, V6.2.3, V7.4.5, V7.5.1, V7.5.2 | Routes the spec does not list (they would go in `docs/api/additions.json`): change the password with the current one; ask for the password again before a phone or email change; list your sessions and end one; staff end a person's sessions without suspending them. The product owner decides whether and when. | Product owner, open |
 | G4. Security event logging | Medium | V16.1.1, V16.2.3, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.4.1 | Structured (JSON) application logs; log sign-ins, failed sign-ins, lockouts, second-factor failures and refused requests with ids, never phone numbers, emails or codes; a log inventory saying what is logged where and who may read it. Sending logs to CloudWatch comes with staging. | Product owner, open |
 | G5. Session lifetimes | Medium | V7.1.1, V7.1.2 | ADR 0007 sets 30 days for every session. NIST SP 800-63B limits a session with a second factor (console, staff) to hours, not days, before it re-authenticates. Either add a shorter absolute limit for those sessions or record why not; also say how many sessions one account may hold. The product owner decides; FR-PLT-05 fixes only the 30-minute idle limit. | Product owner, open |
@@ -288,7 +288,7 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
 | V6.5.1 | 2 | Met | Phone and reset codes, recovery codes and TOTP codes each work once; the last accepted TOTP step is stored (`mfa/totp.test.ts`, `auth/otp.test.ts`). |  |
-| V6.5.2 | 2 | Gap | Recovery codes (10 characters, about 50 bits) are stored as SHA-256 of the user id and the code; ASVS asks for a password hashing function with a random salt below 112 bits. | G2 |
+| V6.5.2 | 2 | Met | Recovery codes (about 50 bits) are stored with scrypt and a random 128-bit salt each, as passwords are (`mfa/mfa.service.ts`, `mfa/mfa.test.ts`). Codes made before 28 December 2026 used SHA-256 of the user id and the code; they still work once until replaced, and only exist in local and demo data. Gap G2, closed. |  |
 | V6.5.3 | 2 | Met | Codes, recovery codes and TOTP secrets come from Node's CSPRNG (`randomInt`, `randomBytes`). |  |
 | V6.5.4 | 2 | Met | Codes are 6 random digits; recovery codes 10 characters from an alphabet without look-alike letters. |  |
 | V6.5.5 | 2 | Met | Codes expire after 10 minutes; TOTP steps are 30 seconds, with one step of drift accepted either way (RFC 6238 section 5.2). |  |
@@ -427,7 +427,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
 | V11.4.1 | 1 | Met | SHA-256 for general use. SHA-1 appears only inside HMAC for TOTP, which RFC 6238 and authenticator apps require; no MD5. |  |
-| V11.4.2 | 2 | Gap | scrypt with N=2^15, r=8, p=1 (`auth/password.ts`). Current OWASP guidance asks for N=2^17, r=8, p=1, or for N=2^15 a parallelism of 3. | G2 |
+| V11.4.2 | 2 | Met | scrypt with N=2^15, r=8, p=3, one of the OWASP Password Storage Cheat Sheet settings (`auth/password.ts`). The cost is stored with each hash; a hash made at a lower cost is replaced at the next right password (`auth/password.test.ts`, `auth/sign-in.test.ts`). Gap G2, closed. |  |
 | V11.4.3 | 2 | Met | The audit log hash chain uses SHA-256 (migration 09, `audit/audit.test.ts`). |  |
 | V11.4.4 | 2 | Not applicable | No keys are derived from passwords. |  |
 

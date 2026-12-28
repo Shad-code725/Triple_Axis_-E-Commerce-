@@ -1,4 +1,5 @@
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { hashPassword, verifyPassword } from '../auth/password';
 import { Inject, Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { ApiError } from '../common/errors';
@@ -27,7 +28,14 @@ interface FactorRow {
 // Recovery codes: 10 characters without look-alikes (no 0/O, 1/I/L), shown as XXXXX-XXXXX. About 50 bits each.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const normaliseRecovery = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const recoveryHash = (userId: string, code: string) => createHash('sha256').update(`${userId}:${normaliseRecovery(code)}`).digest('hex');
+// Stored with scrypt and a random salt, as a password is (ASVS V6.5.2: about 50 bits is too few for a plain
+// hash; docs/security/ASVS-L2.md, gap G2). Codes made before that are SHA-256 of the user id and the code,
+// and still work until used or replaced.
+const legacyRecoveryHash = (userId: string, code: string) => createHash('sha256').update(`${userId}:${normaliseRecovery(code)}`).digest('hex');
+const recoveryMatches = async (userId: string, code: string, stored: string): Promise<boolean> =>
+  stored.startsWith('scrypt$')
+    ? verifyPassword(normaliseRecovery(code), stored)
+    : stored.length === 64 && timingSafeEqual(Buffer.from(stored), Buffer.from(legacyRecoveryHash(userId, code)));
 
 @Injectable()
 export class MfaService {
@@ -92,14 +100,23 @@ export class MfaService {
   }
 
   // Uses up one recovery code.
+  // The unused codes are locked while the code is compared with each, so the same code cannot be used
+  // twice at once. Each salt is different, so every unused code has to be tried.
   async useRecoveryCode(userId: string, code: string): Promise<boolean> {
-    const rows = await currentDb().query(
-      `UPDATE identity.mfa_recovery_codes SET used_at = now()
-        WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL
-          AND EXISTS (SELECT 1 FROM identity.mfa_factors f WHERE f.user_id = $1 AND f.confirmed_at IS NOT NULL)`,
-      [userId, recoveryHash(userId, code)],
+    if (normaliseRecovery(code).length !== 10) return false;
+    const unused = await currentDb().query<{ id: string; code_hash: string }>(
+      `SELECT c.id, c.code_hash FROM identity.mfa_recovery_codes c
+        WHERE c.user_id = $1 AND c.used_at IS NULL
+          AND EXISTS (SELECT 1 FROM identity.mfa_factors f WHERE f.user_id = $1 AND f.confirmed_at IS NOT NULL)
+        FOR UPDATE OF c`,
+      [userId],
     );
-    if (rows.rowCount !== 1) return false;
+    let match: string | undefined;
+    for (const row of unused.rows) {
+      if (await recoveryMatches(userId, code, row.code_hash)) match = row.id;
+    }
+    if (match === undefined) return false;
+    await currentDb().query(`UPDATE identity.mfa_recovery_codes SET used_at = now() WHERE id = $1`, [match]);
     await this.audit.record({ action: 'mfa.recovery_code_used', subjectType: 'user', subjectId: userId });
     return true;
   }
@@ -144,7 +161,7 @@ export class MfaService {
     await currentDb().query(`DELETE FROM identity.mfa_recovery_codes WHERE user_id = $1`, [userId]);
     await currentDb().query(
       `INSERT INTO identity.mfa_recovery_codes (user_id, code_hash) SELECT $1, unnest($2::text[])`,
-      [userId, codes.map((c) => recoveryHash(userId, c))],
+      [userId, await Promise.all(codes.map((c) => hashPassword(normaliseRecovery(c))))],
     );
     return codes;
   }

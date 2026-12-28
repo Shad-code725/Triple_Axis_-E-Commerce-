@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ApiError } from '../common/errors';
 import { currentDb } from '../db/database.service';
-import { hashPassword, verifyPassword } from './password';
+import { hashPassword, needsRehash, verifyPassword } from './password';
 import { PasswordAttempts } from './password-attempts.service';
 
 // Sign-in and password reset (FR-PLT-03, NFR-SEC-03; ADR 0007). Runs in the request transaction as
@@ -47,6 +47,11 @@ export class SignInService {
       throw WRONG();
     }
     await this.attempts.succeeded(account.id);
+    // A hash made at an older cost is replaced while the password is at hand (G2). updated_at stays, so
+    // the profile's ETag does not change under the user.
+    if (account.passwordHash !== null && needsRehash(account.passwordHash)) {
+      await currentDb().query(`UPDATE identity.users SET password_hash = $2 WHERE id = $1`, [account.id, await hashPassword(password)]);
+    }
     const { passwordHash: _hash, ...rest } = account;
     return rest;
   }

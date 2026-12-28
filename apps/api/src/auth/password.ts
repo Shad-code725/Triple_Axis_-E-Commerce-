@@ -1,12 +1,13 @@
 import { randomBytes, scrypt as scryptCb, type ScryptOptions, timingSafeEqual } from 'node:crypto';
 
 // Password hashing with Node's built-in scrypt (ADR 0007). Stored as scrypt$N$r$p$salt$key, so the cost
-// can rise later and old hashes still verify.
+// can rise later and old hashes still verify; needsRehash says when a stored hash is below today's cost.
+// N=2^15, r=8, p=3 is one of the OWASP Password Storage Cheat Sheet's scrypt settings: 32 MiB per hash,
+// where N=2^17 with p=1 would need 128 MiB (ASVS V11.4.2; docs/security/ASVS-L2.md, gap G2).
 const N = 32_768;
 const R = 8;
-const P = 1;
+const P = 3;
 const KEY_LENGTH = 32;
-
 
 const scrypt = (password: string, salt: Buffer, keyLength: number, options: ScryptOptions) =>
   new Promise<Buffer>((resolve, reject) => {
@@ -32,4 +33,13 @@ export async function verifyPassword(password: string, stored: string | null): P
   const expected = Buffer.from(key, 'base64url');
   const actual = await scrypt(password, Buffer.from(salt, 'base64url'), expected.length, options(Number(n), Number(r), Number(p)));
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+// True when a stored hash was made with less work than hashPassword does now, so a right password should
+// be hashed again. An unreadable value is not rehashed here: verifyPassword already refuses it.
+export function needsRehash(stored: string): boolean {
+  const parts = stored.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const [n, r, p] = parts.slice(1, 4).map(Number) as [number, number, number];
+  return n * r * p < N * R * P || n < N || r < R;
 }
