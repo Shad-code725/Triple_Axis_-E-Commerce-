@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { registerByApi, signInAsNewAdmin, signInWithPassword } from './helpers';
 
 // Sprint 4 task 2: the admin's category screen (FR-PLT-16, TC-PLT-16; ADR 0009), at 360 px with the axe scan

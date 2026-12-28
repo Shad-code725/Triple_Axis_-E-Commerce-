@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { registerByApi, signInWithPassword, withDb } from './helpers';
 
 // Sprint 4 task 6: the Business Console (FR-PLT-14, FR-PLT-16, FR-SEL-01, FR-SEL-02, FR-INT-01; TC-PLT-14,

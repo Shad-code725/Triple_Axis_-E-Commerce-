@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { registerByApi, signInAsNewAdmin, signInWithPassword, withDb } from './helpers';
 
 // Sprint 5 task 1: the R1 gate's exit (Test Plan 4.2): a seller registers, is verified and publishes a listing

@@ -10,9 +10,9 @@
 
 | | Level 1 | Level 2 | Total |
 |---|---|---|---|
-| Met | 48 | 75 | 123 |
+| Met | 49 | 82 | 131 |
 | Not applicable | 14 | 64 | 78 |
-| Gap | 8 | 44 | 52 |
+| Gap | 7 | 37 | 44 |
 | Total | 70 | 183 | 253 |
 
 - **Met** names the file, test, CI job or document that shows it. "Checked on the running apps" means a request against the local environment on 28 December 2026.
@@ -25,7 +25,7 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 
 | Gap | Severity | Controls | What closes it | Decision |
 |---|---|---|---|---|
-| Sprint 5 task 3, security headers | as rated by the scan | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V5.4.1, V14.2.2, V14.3.2 | That task | Planned |
+| Sprint 5 task 3, security headers | | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V5.4.1, V14.2.2, V14.3.2 | Closed 28 December 2026 by task 3 | Closed |
 | Sprint 5 task 6, Dockerfiles and image scan | as rated by the scan | V13.4.1, V15.1.2 | That task | Planned |
 | Staging, blocked until the AWS account exists (see "Blocked until an AWS account exists" in `docs/SPRINT-5.md`) | as rated by the scan | V4.1.2, V4.2.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.2, V12.3.3, V12.3.4, V16.4.3 | That task | Planned |
 | G1. Password screening | Medium | V6.1.2, V6.2.4, V6.2.11, V6.2.12 | Refuse common passwords and the documented context words at sign-up and reset, from a list kept in the code (no outside service). A breached-password check against an online service sends part of a hash to a third party, so it needs a decision with counsel (DPPL). Changes what sign-up refuses, so the product owner decides. V6.2.4 is a level 1 control. | Product owner, open |
@@ -135,7 +135,7 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
-| V3.2.1 | 1 | Met | Uploaded files are served with their checked content type, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` (`catalog/products.controller.ts` `sendFile`, `documents/documents.controller.ts`). The API answers only JSON otherwise. |  |
+| V3.2.1 | 1 | Met | Uploaded files are served with their checked content type, a file name made by the API, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` (`catalog/products.controller.ts` `sendFile`, `documents/documents.controller.ts`). The API answers only JSON otherwise. |  |
 | V3.2.2 | 1 | Met | React renders values as text; no HTML is inserted from data. |  |
 
 **V3.3 Cookie Setup**
@@ -151,12 +151,12 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
-| V3.4.1 | 1 | Gap | No `Strict-Transport-Security` header yet. TLS ends at the load balancer, which staging does not have yet. | Task 3 |
+| V3.4.1 | 1 | Met | Every web and API response sends `Strict-Transport-Security: max-age=31536000; includeSubDomains` (`apps/web/lib/security-headers.ts`, `apps/api/src/common/security-headers.middleware.ts`; `e2e/headers.spec.ts`, `common/security-headers.test.ts`). Browsers apply it once the site is on HTTPS (staging). |  |
 | V3.4.2 | 1 | Met | CORS is not enabled: the API sends no `Access-Control-Allow-Origin`, and the browser calls it on the same origin (ADR 0007, "Web screens"). Checked on the running API. |  |
-| V3.4.3 | 2 | Gap | The web app sends no `Content-Security-Policy`; only the API's file routes do. | Task 3 |
-| V3.4.4 | 2 | Gap | `nosniff` is sent on file routes only, not on every response (checked on the running API and web app). | Task 3 |
-| V3.4.5 | 2 | Gap | No `Referrer-Policy` on the web app or API. | Task 3 |
-| V3.4.6 | 2 | Gap | No `frame-ancestors` on the web app (file routes are sandboxed but not framing-restricted). | Task 3 |
+| V3.4.3 | 2 | Met | Every page gets a policy with a fresh nonce per request: `script-src 'self' 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'` (`apps/web/proxy.ts`). API answers get `default-src 'none'`. `e2e/headers.spec.ts` checks it and shows injected inline code is blocked, and every e2e test fails on a reported violation (`e2e/fixtures.ts`). 'strict-dynamic' trusts scripts that the page's own scripts add, which Next.js needs; style attributes are allowed (`style-src-attr`). |  |
+| V3.4.4 | 2 | Met | `X-Content-Type-Options: nosniff` on every web and API response, errors included (`common/security-headers.test.ts`, `e2e/headers.spec.ts`). |  |
+| V3.4.5 | 2 | Met | `Referrer-Policy: same-origin` on the web app and `no-referrer` on the API. |  |
+| V3.4.6 | 2 | Met | `frame-ancestors 'none'` on every page and API answer, file routes included, plus `X-Frame-Options: DENY` for older browsers. |  |
 
 **V3.5 Browser Origin Separation**
 
@@ -234,7 +234,7 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
-| V5.4.1 | 2 | Gap | Verification documents are served with a `Content-Disposition` file name made by the API; product photos are served without `Content-Disposition`. | Task 3 |
+| V5.4.1 | 2 | Met | Documents and product photos are served with a `Content-Disposition` file name made by the API from the checked type (`catalog/products.controller.ts` `sendFile`, `catalog/staff-products.test.ts`); user file names are never used. |  |
 | V5.4.2 | 2 | Met | The only file name sent is built from fixed values (document type and extension), never from user input. |  |
 | V5.4.3 | 2 | Met | Every upload is scanned by ClamAV before it leaves quarantine; a file that cannot be scanned stays pending (ADR 0008, `documents/checker.ts`, CI job "Document storage checks against SeaweedFS and ClamAV"). |  |
 
@@ -518,7 +518,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
 | V14.2.1 | 1 | Met | Sensitive values go in bodies or headers: credentials, codes, phone numbers and tokens are never in the URL (sign-up keeps the phone number out of the URL, `verify-phone-form.tsx`). |  |
-| V14.2.2 | 2 | Gap | JSON responses carry no `Cache-Control`, so a shared cache could keep personal data; file routes do send `no-store` or `private`. | Task 3 |
+| V14.2.2 | 2 | Met | API answers default to `Cache-Control: no-store`; only listed product photos are `public, max-age=300` (`common/security-headers.middleware.ts`). Pages render per request with `no-store`. |  |
 | V14.2.3 | 2 | Met | No trackers, analytics or third-party scripts on any page. |  |
 | V14.2.4 | 2 | Gap | Follows the classification of V14.1.1. | G7 |
 
@@ -527,7 +527,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
 | V14.3.1 | 1 | Met | Sign-out clears the cookie and ends the session; the web app keeps no account data in storage after it. |  |
-| V14.3.2 | 2 | Gap | As V14.2.2: no `Cache-Control: no-store` on signed-in API responses or pages. | Task 3 |
+| V14.3.2 | 2 | Met | As V14.2.2: `no-store` on API answers and on every page (`e2e/headers.spec.ts`). |  |
 | V14.3.3 | 2 | Gap | Between sign-up and the phone check, the phone number is kept in `sessionStorage` for that tab only and removed once verified (`sign-up-form.tsx`, `verify-phone-form.tsx`). | G10 |
 
 ### V15 Secure Coding and Architecture

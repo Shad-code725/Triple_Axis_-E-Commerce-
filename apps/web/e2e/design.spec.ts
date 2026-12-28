@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Sprint 3 task 1: the design foundation. An automated WCAG 2.1 A and AA scan (colour contrast, labels,
 // names, landmarks) of the design reference and every screen built on it, at desktop width and at 360 px

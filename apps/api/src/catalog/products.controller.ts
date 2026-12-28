@@ -9,6 +9,7 @@ import { parseListQuery } from '../common/pagination';
 import type { ApiRequest } from '../common/request-context';
 import type { MemberRole } from '../common/session';
 import { ZodBodyPipe } from '../common/validation';
+import { EXTENSION } from '../documents/file-type';
 import { ImagesService } from './images.service';
 import { StockService } from './stock.service';
 import { CHANNELS, type ProductStatus, ProductsService, type ProductView } from './products.service';
@@ -146,11 +147,14 @@ const ImagePatchBody = z
   .strict()
   .refine((b) => Object.keys(b).length > 0, 'Send at least one field to change.');
 
+// A product photo, shown and never run. The file name is made here from the checked type, never taken from
+// the upload (ASVS V5.4.1, V5.4.2).
 export const sendFile = (res: Response, file: { body: Buffer; contentType: string }, cache: string) => {
   res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `inline; filename="photo.${EXTENSION[file.contentType as keyof typeof EXTENSION] ?? 'bin'}"`);
   res.setHeader('Cache-Control', cache);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'");
   return new StreamableFile(file.body);
 };
 

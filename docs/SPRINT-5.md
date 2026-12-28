@@ -26,6 +26,9 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
 3. **Security headers (Architecture security table; ASVS).**
    - A strict content security policy on the web app (no inline script without a nonce), plus HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and frame blocking; the API's JSON answers get the same non-HTML headers.
    - From the ASVS checklist: `Cache-Control: no-store` on signed-in API answers and pages (V14.2.2, V14.3.2), a `Content-Disposition` file name on product photos (V5.4.1), and no `X-Powered-By` from the API or the web app.
+   - Built: `apps/web/proxy.ts` gives every page a policy with a fresh nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`; `connect-src` adds the upload origin, `UPLOAD_ORIGIN`, local SeaweedFS by default), so every page now renders on request (`app/layout.tsx`). Style attributes stay allowed (`style-src-attr`), as React style props use them. `next.config.ts` adds HSTS (one year, subdomains), `nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `Permissions-Policy` (no camera, microphone, location, payment or USB), and drops `X-Powered-By`.
+   - Built: the API sets HSTS, `nosniff`, `Referrer-Policy: no-referrer`, `default-src 'none'; frame-ancestors 'none'`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: no-store` on every answer, errors included (`common/security-headers.middleware.ts`); file routes keep their own type, cache and sandbox, and photos get a file name. `common/security-headers.test.ts`; `e2e/headers.spec.ts` (pages and API answers, a fresh nonce per page, injected inline code blocked); `e2e/fixtures.ts` makes every e2e test fail on a reported violation, in every browser context it opens. 66 e2e tests pass with no violation. The checklist is now 131 Met and 44 Gap.
+   - 'strict-dynamic' lets a script added by the page's own trusted code run (Next.js loads its chunks that way); injected markup with inline code is blocked. Staging must set `UPLOAD_ORIGIN` to the quarantine bucket's origin (listed under "Blocked").
    - Checked by an e2e test that reads the headers, and with no CSP violations reported during the e2e run.
 4. **Coverage by module (NFR-MNT-01; TC-NFR-MNT-01).**
    - Vitest coverage for the API and the shared package, reported per domain module in CI, failing under 70% on any domain module. Payments and ledger (90%) start in Sprint 8.
@@ -53,6 +56,7 @@ These stay open in the gate report, as decided below:
 - Staging deploys from the infrastructure code, and the deploy and rollback rehearsal with the production scripts (Test Plan 4.1).
 - TLS 1.2 or higher on every public host, and encryption at rest shown in the storage settings (TC-NFR-SEC-01). The application-level encryption of ID documents is already tested.
 - The ZAP scan of staging (TC-NFR-SEC-04), and the application starting with its secrets from the secret store (TC-NFR-SEC-05).
+- The web app's `UPLOAD_ORIGIN` set to the quarantine bucket's origin, so the content security policy lets the browser upload there (task 3), and HSTS shown taking effect over HTTPS.
 
 ## Outside the team (Project Plan 5)
 - D2, the fund-holding model, and D3, the production hosting region: product owner and tech lead with counsel, needed by the end of this sprint. Until D3, the shared demo database holds synthetic data only (ADR 0010).

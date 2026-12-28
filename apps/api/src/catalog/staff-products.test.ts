@@ -118,6 +118,8 @@ describe('staff review of a product (Sprint 5 task 1; the R1 gate)', () => {
     const file = await call('ada', 'get', image.url.replace('/api/v1/', '')).expect(200);
     expect(file.headers['content-type']).toBe('image/jpeg');
     expect(file.headers['cache-control']).toBe('private, no-store');
+    expect(file.headers['content-disposition']).toBe('inline; filename="photo.jpg"');
+    expect(file.headers['content-security-policy']).toBe("sandbox; default-src 'none'; frame-ancestors 'none'");
     await request(app.getHttpServer()).get(`/api/v1/catalog/images/${image.id}`).expect(404);
     await call('ada', 'get', `staff/products/${grinder}/images/${image.id}`).expect(404);
   });
@@ -158,7 +160,9 @@ describe('staff review of a product (Sprint 5 task 1; the R1 gate)', () => {
     expect(r.body).toMatchObject({ status: 'active', moderation_note: null });
     expect((await call('owen', 'get', `seller/products/${drill}`).expect(200)).body.status).toBe('active');
     const image = r.body.images[0];
-    await request(app.getHttpServer()).get(`/api/v1/catalog/images/${image.id}`).expect(200);
+    const listed = await request(app.getHttpServer()).get(`/api/v1/catalog/images/${image.id}`).expect(200);
+    expect(listed.headers['cache-control']).toBe('public, max-age=300');
+    expect(listed.headers['content-disposition']).toBe('inline; filename="photo.jpg"');
     expect(await audits('product.decided')).toEqual([
       expect.objectContaining({ actor_user_id: U(2), subject_id: grinder, details: expect.objectContaining({ decision: 'rejected', note: 'Name the disc size in the title.' }) }),
       expect.objectContaining({ actor_user_id: U(2), subject_id: drill, details: expect.objectContaining({ organisation_id: SELLER, decision: 'approved', note: null }) }),

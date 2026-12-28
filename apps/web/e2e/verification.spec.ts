@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
+import { type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { registerByApi, signInAsNewAdmin, signInAsNewOfficer, signInWithPassword, withDb } from './helpers';
 
 // Sprint 3 task 8 (ADR 0008): the owner's verification case, the officer's queue and decision, and an
