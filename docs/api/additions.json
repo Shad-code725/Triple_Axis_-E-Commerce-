@@ -129,6 +129,13 @@
     },
     {
       "method": "GET",
+      "path": "/staff/products/{id}/images/{imageId}",
+      "purpose": "A photo of a product under review, for the reviewing admin; the public photo route answers only for listed products",
+      "caller": "Staff: admin",
+      "decision": "Sprint 5 task 1, staff review of a product"
+    },
+    {
+      "method": "GET",
       "path": "/seller/products/{id}",
       "purpose": "One of the seller's products with its variants, list prices, stock, unit costs and what still blocks review; carries the ETag PATCH needs",
       "caller": "Seller",

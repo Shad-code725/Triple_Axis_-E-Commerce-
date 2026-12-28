@@ -478,6 +478,40 @@ const bad = (name, why) => { failures.push(name + ': ' + why); console.log('  FA
             (SELECT count(*)::int FROM catalog.stock_movements WHERE variant_id = $1) AS moves, (SELECT seller_org_id FROM catalog.products WHERE id = $2) AS owner`, [vA, pAdraft]);
   if (unchanged.sku === 'A-RICE' && unchanged.owner === A) ok("seller A's rows are as they were"); else bad("seller A's rows are as they were", JSON.stringify(unchanged));
 
+  // ---------------------------------------------------------------- staff review of a product (migration 18)
+  await as(null);
+  const uAdm = await user('+250788100031', 'Admin');
+  const uAdmA = await user('+250788100032', 'Admin who works for seller A');
+  await q("INSERT INTO identity.staff_roles (user_id, role) VALUES ($1, 'admin'), ($2, 'admin')", [uAdm, uAdmA]);
+  await member(A, uAdmA, 'manager');
+  await as('app_user', A, uA);
+  await expectRefused('a verified seller cannot create a product already listed (review)',
+    "INSERT INTO catalog.products (seller_org_id, category_id, title, status) VALUES ($1,$2,'A shortcut','active')", [A, cat]);
+  await expectRefused('a verified seller cannot list its own draft (review)', "UPDATE catalog.products SET status = 'active' WHERE id = $1", [pAdraft]);
+  await expectRefused('a seller cannot write the review note', "UPDATE catalog.products SET moderation_note = 'fine' WHERE id = $1", [pAdraft]);
+  await expectWorks('a verified seller sends its draft for review', "UPDATE catalog.products SET status = 'pending_review' WHERE id = $1", [pAdraft]);
+  await expectRefused('a seller cannot approve its own product', "UPDATE catalog.products SET status = 'active', reviewed_by = $2 WHERE id = $1", [pAdraft, uA]);
+  await as('app_service', null, uAdm);
+  await expectRefused('staff cannot decide a product without naming the admin', "UPDATE catalog.products SET status = 'active' WHERE id = $1", [pAdraft]);
+  await expectRefused('a verification officer cannot decide a product', "UPDATE catalog.products SET status = 'active', reviewed_by = $2 WHERE id = $1", [pAdraft, uO]);
+  await expectRefused("an admin who belongs to the seller cannot decide its product", "UPDATE catalog.products SET status = 'active', reviewed_by = $2 WHERE id = $1", [pAdraft, uAdmA]);
+  try {
+    await q("UPDATE catalog.products SET status = 'rejected', reviewed_by = $2 WHERE id = $1", [pAdraft, uAdm]);
+    bad('a send-back needs a note', 'it was accepted');
+  } catch (e) { if (/needs a note/.test(e.message)) ok('a send-back needs a note'); else bad('a send-back needs a note', 'wrong error: ' + e.message); }
+  await expectWorks('an admin sends the product back with a note',
+    "UPDATE catalog.products SET status = 'rejected', reviewed_by = $2, moderation_note = 'Add a photo of the label.' WHERE id = $1", [pAdraft, uAdm]);
+  await as('app_user', A, uA);
+  await expectWorks('the seller sends it again, which clears the note',
+    "UPDATE catalog.products SET status = 'pending_review', moderation_note = NULL WHERE id = $1", [pAdraft]);
+  await as('app_service', null, uAdm);
+  await expectWorks('an admin outside the seller approves it', "UPDATE catalog.products SET status = 'active', reviewed_by = $2 WHERE id = $1", [pAdraft, uAdm]);
+  const decided = await one('SELECT status, moderation_note, reviewed_by, reviewed_at IS NOT NULL AS stamped FROM catalog.products WHERE id = $1', [pAdraft]);
+  if (decided.status === 'active' && decided.moderation_note === null && decided.reviewed_by === uAdm && decided.stamped) ok('the approval records the admin and the time');
+  else bad('the approval records the admin and the time', JSON.stringify(decided));
+  await expectRefused('a listed product is not sent back outside review', "UPDATE catalog.products SET status = 'rejected', reviewed_by = $2, moderation_note = 'x' WHERE id = $1", [pAdraft, uAdm]);
+  await expectRefused('the reviewer of a decided product cannot be rewritten', 'UPDATE catalog.products SET reviewed_by = $2 WHERE id = $1', [pAdraft, uAdmA]);
+
   await as(null);
   console.log('\n' + passed + ' RLS checks passed, ' + failures.length + ' failed');
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }

@@ -104,7 +104,7 @@ function Review({ editing, attributes }: { editing: Editing; attributes: Attribu
 
   async function send() {
     setBusy(true);
-    apply(await api<Product>('POST', `seller/products/${product.id}/submit`, {}, csrf, seller.organisation_id), 'Sent for review. You will hear when it is listed or sent back.');
+    apply(await api<Product>('POST', `seller/products/${product.id}/submit`, {}, csrf, seller.organisation_id), 'Sent for review. Its status shows here once it is listed or sent back.');
     setBusy(false);
   }
 

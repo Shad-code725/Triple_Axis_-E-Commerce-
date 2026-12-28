@@ -11,8 +11,10 @@ import { createTestApp } from '../testing/test-app';
 import { startTestDb, type TestDb } from '../testing/test-db';
 
 // Sprint 3 task 7: the verification lock (FR-PLT-09, TC-PLT-09; DB spec 10.1; ADR 0008), for the locked
-// action that exists now: a seller publishing a listing. The product routes come with the catalog; until
-// then a probe stands in for "publish". Statuses change only through the real routes (owner submit,
+// action that existed then: a seller publishing a listing. A probe stands in for "publish". Since Sprint 5 a
+// listing goes live only through staff review (migration 18), so once the lock lifts the database still
+// refuses the seller's own write with 403 forbidden, never verification_required; the real path (send for
+// review, then an admin's approval) is tested in staff-products.test.ts. Statuses change only through the real routes (owner submit,
 // officer decision, admin suspension), and every call goes through real cookie sessions, so the lock reads
 // the organisation's status as it is at that request.
 const ADA = 'c0000000-0000-4000-8000-00000000000a'; // admin
@@ -95,6 +97,15 @@ async function cleanDoc(caseId: string, docType: string) {
   );
 }
 
+// The lock has lifted: the API check lets the seller through to the handler, and the database answers with
+// the review rule (migration 18), not the verification lock.
+const liftedFor = async (who: Signed, path: string) => {
+  const before = reached;
+  const res = await post(who, path, {}, SHOP).expect(403);
+  expect(res.body.code).toBe('forbidden');
+  if (path === 'lock-probe/publish') expect(reached).toBe(before + 1);
+};
+
 beforeAll(async () => {
   testDb = await startTestDb();
   await testDb.db.exec(`
@@ -129,19 +140,25 @@ describe('the verification lock on publishing (FR-PLT-09, TC-PLT-09)', () => {
     expect(await expectLocked('rejected')).toEqual({ n: 0 });
   });
 
-  it('lets the owner and manager publish once an officer approves', async () => {
+  it('lifts for the owner and manager once an officer approves', async () => {
     const second = await post(ben, `organisations/${SHOP}/verification-cases`, {}, SHOP).expect(201);
     for (const t of ['registration', 'tin', 'owner_id', 'premises_photo']) await cleanDoc(second.body.id, t);
     await post(olga, `staff/verification-cases/${second.body.id}/decision`, { decision: 'approved' }).expect(200);
-    await post(ben, 'lock-probe/publish', {}, SHOP).expect(201);
-    await post(mia, 'lock-probe/publish-unguarded', {}, SHOP).expect(201);
+    await liftedFor(ben, 'lock-probe/publish');
+    await liftedFor(mia, 'lock-probe/publish-unguarded');
+    // Two listings, as staff review leaves them (written here as the table owner): the suspension below
+    // must leave them in place, hidden (migration 15).
+    await testDb.db.query(
+      `INSERT INTO catalog.products (seller_org_id, category_id, title, status) VALUES ($1, $2, 'Isombe flour 1 kg', 'active'), ($1, $2, 'Isombe flour 5 kg', 'active')`,
+      [SHOP, category],
+    );
   });
 
   it('holds again while the seller is suspended, and lifts on restore', async () => {
     await post(ada, `staff/organisations/${SHOP}/suspension`, { action: 'suspend', reason: 'Licence expired.' }).expect(200);
     expect(await expectLocked('suspended')).toEqual({ n: 2 });
     await post(ada, `staff/organisations/${SHOP}/suspension`, { action: 'restore', reason: 'New licence received.' }).expect(200);
-    await post(mia, 'lock-probe/publish', {}, SHOP).expect(201);
+    await liftedFor(mia, 'lock-probe/publish');
   });
 
   it('holds for staff writes too: an unverified seller\'s draft cannot be made live (migration 14)', async () => {

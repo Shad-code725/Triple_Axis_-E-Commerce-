@@ -76,3 +76,9 @@ The documents leave these points open or in tension:
   - An identifier carried in a request body rather than the path, another person's upload key, is answered 422 on `storage_key` with code `not_found`, exactly as a made-up key under someone else's id, so it tells A nothing about B. Whether TC-NFR-SEC-02's "403 or 404" should also cover this answer is open with the product owner.
 - The route matrix (TC-PLT-04) and the audit inventory (TC-PLT-45) cover each new route.
 - Until Sprint 6 decides review, the demo world's active listings come from the seed, and a seller's new products wait in review.
+
+## Amended for Sprint 5 (product owner, 28 December 2026)
+The R1 gate (Test Plan 4.2) asks for a published listing, so Sprint 5 adds staff review ahead of the moderation hold:
+- `GET /staff/products` and `POST /staff/products/{id}/decision` (DB spec 11) are built for admins (the spec says "Staff"; the product owner chose admins). An admin lists a product or sends it back with a note the seller sees; an admin never decides a product of an organisation they belong to; each decision is audited. `GET /staff/products/{id}/images/{imageId}` lets the reviewer see photos before they are public (docs/api/additions.json). Screen: `/admin/products`.
+- Migration 18 closes the gap noted under Consequences: a seller's own role can no longer create or move a product to active. A product starts as a draft, and only staff review moves it from `pending_review` to `active` or `rejected`, with the reviewer and time recorded.
+- Until Sprint 6, every product sent for review waits for an admin. Whether FR-PLT-19 later holds only flagged or prohibited listings, and pausing and reactivating listings, stay with the moderation hold in Sprint 6.

@@ -48,6 +48,8 @@ function fromCaller(caller: string): Expected {
   // ADR 0009: the dashboard is for every member of a seller organisation.
   if (caller === 'Seller organisation: any member') return { kind: 'member', roles: SELLER_ROLES, verified: false };
   if (caller === 'Seller: verified') return { kind: 'member', roles: SELLER_CALLER, verified: true };
+  // The bare Caller "Staff" is on the product review routes only: admins (product owner, 28 December 2026).
+  if (caller === 'Staff') return { kind: 'staff', roles: ['admin'] };
   const staff = /^Staff: (.+)$/.exec(caller);
   if (staff?.[1] !== undefined) return { kind: 'staff', roles: staff[1].split(', ').map((r) => r.replace(/ /g, '_') as StaffRole) };
   const roles = caller.toLowerCase().split(', ').map((r) => r.replace(/ /g, '_'));

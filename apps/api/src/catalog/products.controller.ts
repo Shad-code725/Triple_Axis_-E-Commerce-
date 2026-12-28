@@ -146,7 +146,7 @@ const ImagePatchBody = z
   .strict()
   .refine((b) => Object.keys(b).length > 0, 'Send at least one field to change.');
 
-const sendFile = (res: Response, file: { body: Buffer; contentType: string }, cache: string) => {
+export const sendFile = (res: Response, file: { body: Buffer; contentType: string }, cache: string) => {
   res.setHeader('Content-Type', file.contentType);
   res.setHeader('Cache-Control', cache);
   res.setHeader('X-Content-Type-Options', 'nosniff');

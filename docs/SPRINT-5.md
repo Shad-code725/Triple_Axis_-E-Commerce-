@@ -15,6 +15,9 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
    - Screen `/admin/products`: the queue, the product with its variants, prices and photos, and the decision. The console editor shows the note on a product sent back.
    - End-to-end test of the gate's exit: a seller registers, passes verification, sends a product with Kigali demo data and RWF prices for review, staff approve it, and it is listed.
    - Not in this task (Sprint 6, FR-PLT-19): flagging, prohibited-item rules, holding listings automatically, pausing and reactivating.
+   - Built: migration 18 (`db/schema/18_product_review.sql`): `reviewed_by` and `reviewed_at` on products, and a trigger that holds for the API's roles. A product starts as a draft; only staff (`app_service`) move it out of review, decided by an admin outside the seller's organisation; a send-back needs a note; nothing else lists a product, sends it back or changes the note, reviewer or time. This closes the gap ADR 0009 noted: a verified seller's own role could set its product active. `db/tests/test_rls.cjs` gains 15 checks (149 to 163), which fail without migration 18.
+   - Built: `GET /staff/products` and `POST /staff/products/{id}/decision` (`apps/api/src/catalog/staff-products.*`, admins), and `GET /staff/products/{id}/images/{imageId}` so the reviewer sees photos before they are public (added to `docs/api/additions.json`). `staff-products.test.ts` (7 tests: the queue oldest first with paging and no unit costs; the reviewer's photo, not public until listed; admins only; an admin who belongs to the seller refused and the refusal audited; a send-back needs a note, the seller sees it, edits and sends again, which clears it; approval lists the product, makes its photo public and is audited, and a second decision is a conflict; a suspended seller's product is never listed but can be sent back). The route matrix maps the spec's bare "Staff" to admins; the audit inventory lists the three routes. `verification-lock.test.ts` now expects the database's review rule once the lock lifts, instead of a seller listing its own product.
+   - Built: `/admin/products` (the queue, then the product with its details, variants with RWF prices, photos and the decision), linked from the back office and its header. The console's message after sending now says the status shows in the console, since notifications come in Sprint 9. `e2e/review.spec.ts` (2 tests at 360 px with the axe scan): a verified seller in Nyamirambo sends a kitenge priced 12,000 RWF with a photo; an admin in another browser sends it back with a note; the seller changes it and sends it again; the admin lists it; the photo turns public; both decisions are in the audit log; and the screen is for admins only.
 2. **ASVS level 2 checklist (NFR-SEC-04; TC-NFR-SEC-04).**
    - `docs/security/ASVS-L2.md`: every level 2 control, each marked Met (with the file, test or CI job that shows it), Not applicable (with the reason) or Gap (with the task that closes it, or the release it is deferred to and who signed).
    - Gaps found here become tasks in this sprint when they are Critical or High (Test Plan 9); others are logged with a severity.
@@ -36,7 +39,7 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
    - The API refuses to start when a required secret is missing (database, Redis, the document-encryption key, session secret) and says which, without printing values; a test starts it without each one.
    - The secret scan of the repository and its full history already runs in CI (gitleaks, every commit); the gate report links its last clean run.
 9. **Database functions with a fixed search path (ASVS; defect fix).**
-   - Migration 18 sets `search_path` on the 14 functions the Supabase security advisor names (`function_search_path_mutable`), with a schema check that every function in our schemas has one.
+   - Migration 19 sets `search_path` on the 14 functions the Supabase security advisor names (`function_search_path_mutable`), with a schema check that every function in our schemas has one.
 10. **Regression and the gate report.**
     - The full suite (unit, API, schema and RLS checks, e2e at 360 px with axe, tenant isolation, audit chain) runs green on `main`.
     - `docs/R1-GATE.md`: each criterion of Test Plan 4.1 and the R1 row of 4.2 with its evidence (test, CI run or document), or what blocks it and who owns it; open defects by severity.
@@ -51,9 +54,9 @@ These stay open in the gate report, as decided below:
 - D2, the fund-holding model, and D3, the production hosting region: product owner and tech lead with counsel, needed by the end of this sprint. Until D3, the shared demo database holds synthetic data only (ADR 0010).
 
 ## Decided at sprint start (product owner, 28 December 2026)
-- The R1 gate asks for a published listing: Sprint 5 adds only staff approve and send back (task 1); the rest of moderation stays in Sprint 6. This changes ADR 0009's "stops at sent for review" for R1.
+- The R1 gate asks for a published listing: Sprint 5 adds only staff approve and send back (task 1); the rest of moderation stays in Sprint 6. This changes ADR 0009's "stops at sent for review" for R1 (recorded there as an amendment).
 - Checks that need staging run against the local environment in CI now; the staging versions are listed as gate items blocked by the AWS account.
 
-## Proposed, to confirm
+## Proposed by engineering, confirmed by the product owner, 28 December 2026
 - Admins decide products (the staff roles are verification officer, support agent and admin; the spec says only "Staff").
 - The checklist follows ASVS 5.0, the current release, rather than 4.0.3.
