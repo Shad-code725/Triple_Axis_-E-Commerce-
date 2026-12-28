@@ -9,17 +9,15 @@ import { ApiError } from '../common/errors';
 import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
 import { currentDb } from '../db/database.service';
-import { DOCUMENT_TYPES } from './documents.config';
+import { DOCUMENT_TYPES, IMAGE_TYPES } from './documents.config';
 import { EXTENSION } from './file-type';
 import { DocumentIntake, type UploadTicket } from './intake.service';
 
-const UploadBody = z
-  .object({
-    purpose: z.literal('verification_document'),
-    content_type: z.enum(DOCUMENT_TYPES),
-    size_bytes: z.number().int().positive(),
-  })
-  .strict();
+const UploadBody = z.discriminatedUnion('purpose', [
+  z.object({ purpose: z.literal('verification_document'), content_type: z.enum(DOCUMENT_TYPES), size_bytes: z.number().int().positive() }).strict(),
+  // A product photo (ADR 0009); it joins a product through POST /seller/products/{id}/images.
+  z.object({ purpose: z.literal('product_image'), content_type: z.enum(IMAGE_TYPES), size_bytes: z.number().int().positive() }).strict(),
+]);
 
 // A signed upload URL into quarantine (DB spec 10.1, File uploads; ADR 0008). Not in the spec's catalogue,
 // which has the client upload through a signed URL but names no route that issues one; listed in
@@ -30,12 +28,14 @@ export class UploadsController {
 
   @Post() @SignedIn()
   async create(@Req() req: ApiRequest, @Body(new ZodBodyPipe(UploadBody)) b: z.infer<typeof UploadBody>): Promise<UploadTicket> {
-    if (b.size_bytes > this.intake.maxBytes) {
+    const photo = b.purpose === 'product_image';
+    const max = photo ? this.intake.imageMaxBytes : this.intake.maxBytes;
+    if (b.size_bytes > max) {
       throw new ApiError('validation_failed', undefined, [
-        { field: 'size_bytes', code: 'too_big', message: `A document can be at most ${this.intake.maxBytes} bytes.` },
+        { field: 'size_bytes', code: 'too_big', message: `A ${photo ? 'photo' : 'document'} can be at most ${max} bytes.` },
       ]);
     }
-    return this.intake.issueUpload(req.principal?.userId ?? '', b.content_type, b.size_bytes);
+    return this.intake.issueUpload(req.principal?.userId ?? '', b.content_type, b.size_bytes, new Date(), max);
   }
 }
 

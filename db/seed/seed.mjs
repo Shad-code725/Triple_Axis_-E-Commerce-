@@ -128,7 +128,9 @@ export async function seed(db, { now = new Date() } = {}) {
   // everyone else's listings in draft, and a suspended seller's listings are paused.
   const random = generator(20261208);
   const sellers = Object.fromEntries(ORGANISATIONS.map((o) => [o.key, o]));
-  const counts = { variants: 0, prices: 0, stocked: 0 };
+  const counts = { variants: 0, prices: 0, stocked: 0, orders: 0 };
+  // What each verified seller lists, for the sample orders below.
+  const listed = {};
   for (const [index, [slug, name, sellerKey, unit, base, products]] of CATEGORIES.entries()) {
     const categoryId = sid(`category:${slug}`);
     await q(`INSERT INTO catalog.categories (id, slug, name, sort_order) VALUES ($1, $2, $3, $4)`, [categoryId, slug, name, (index + 1) * 10]);
@@ -159,6 +161,9 @@ export async function seed(db, { now = new Date() } = {}) {
         await q(`INSERT INTO catalog.variants (id, product_id, sku, option_values, unit, pack_size) VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
           [variantId, productId, sku, JSON.stringify(v.options), unit, v.pack]);
         counts.variants += 1;
+        if (status === 'active') {
+          (listed[sellerKey] ??= []).push({ variantId, sku, title, b2c: v.price, b2b: rwf(v.price * 0.92), b2e: contract ? rwf(v.price * 0.9) : null });
+        }
 
         // List prices per channel, B2B breaks at 10 and 50, and the enterprise's contract price (DB spec 4.1).
         const rules = [
@@ -189,6 +194,46 @@ export async function seed(db, { now = new Date() } = {}) {
             [variantId, onHand, stockedBy, at(20)]);
           counts.stocked += 1;
         }
+      }
+    }
+  }
+
+  // Sample orders for the seller dashboard (ADR 0009, decided 21 December 2026): orders and their lines only,
+  // with references starting DEMO-. They carry no payment and no ledger entries, and they do not move stock:
+  // checkout (Sprint 7) and payments (Sprint 8) replace them with real orders. Each verified seller gets twelve
+  // over the last 28 days, in every status the seller sees, across the channels it sells in.
+  const orderRandom = generator(20261221);
+  const acceptHours = Number((await q(`SELECT setting_value FROM platform.settings WHERE setting_key = 'order.accept_window_hours'`)).rows[0]?.setting_value ?? 24);
+  const STATUSES = ['completed', 'completed', 'delivered', 'shipped', 'packed', 'accepted', 'paid', 'paid', 'placed', 'cancelled', 'refunded', 'completed'];
+  const HOUR = 3_600_000;
+  const iso = (ms) => new Date(ms).toISOString();
+  for (const sellerKey of Object.keys(listed).sort()) {
+    const items = listed[sellerKey];
+    const channels = sellerKey === CONTRACT.supplier ? ['b2c', 'b2b', 'b2e'] : ['b2c', 'b2b'];
+    for (const [j, status] of STATUSES.entries()) {
+      counts.orders += 1;
+      const orderId = sid(`order:${sellerKey}:${j}`);
+      const channel = channels[j % channels.length];
+      const [buyerUser, buyerOrg] = channel === 'b2c' ? [user.shopper, null] : channel === 'b2b' ? [user.cafe_buyer, org.cafe] : [user.hotel_procurement, org[CONTRACT.buyer]];
+      const placed = now.getTime() - Math.round((j * 27) / 11) * DAY - Math.floor(orderRandom() * 10) * HOUR - HOUR;
+      const lines = [];
+      for (let n = 0, count = 1 + Math.floor(orderRandom() * 3); n < count; n++) {
+        const item = items[(j * 3 + n * 7) % items.length];
+        if (lines.some((l) => l.item === item)) continue;
+        lines.push({ item, qty: 1 + Math.floor(orderRandom() * 6) });
+      }
+      const subtotal = lines.reduce((t, l) => t + l.qty * l.item[channel], 0);
+      const paid = status !== 'placed' && status !== 'cancelled';
+      await q(
+        `INSERT INTO orders.orders (id, reference, channel, buyer_user_id, buyer_org_id, seller_org_id, status, subtotal, total, accept_by, placed_at, paid_at, completed_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13)`,
+        [orderId, `DEMO-${String(counts.orders).padStart(6, '0')}`, channel, buyerUser, buyerOrg, org[sellerKey], status, subtotal,
+          iso(placed + acceptHours * HOUR), iso(placed), paid ? iso(placed + HOUR / 2) : null, status === 'completed' ? iso(placed + 3 * DAY) : null,
+          iso(status === 'completed' ? placed + 3 * DAY : placed + HOUR)],
+      );
+      for (const [n, l] of lines.entries()) {
+        await q(`INSERT INTO orders.order_lines (id, order_id, variant_id, title, sku, qty, unit_price, line_total) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [sid(`order-line:${sellerKey}:${j}:${n}`), orderId, l.item.variantId, l.item.title, l.item.sku, l.qty, l.item[channel], l.qty * l.item[channel]]);
       }
     }
   }

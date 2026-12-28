@@ -181,7 +181,9 @@ test.describe('password reset (FR-PLT-03)', () => {
 });
 
 // TC-INT-01: at 360 px nothing scrolls sideways and every control is at least 44 px tall. Links inside a
-// sentence (the terms link in the consent label) are exempt, as in WCAG 2.5.8.
+// sentence (the terms link in the consent label) are exempt, as in WCAG 2.5.8. These are the signed-out
+// pages; the signed-in screens run the same check in their own tests (account, verification, admin, and
+// the Business Console in console.spec.ts).
 test.describe('360 px layout (FR-INT-01, TC-INT-01)', () => {
   test.use({ viewport: { width: 360, height: 740 } });
   for (const path of ['/', '/start', '/sign-up?type=seller', '/sign-in', '/reset-password', '/verify-phone', '/privacy', '/terms']) {

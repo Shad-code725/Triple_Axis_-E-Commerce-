@@ -81,7 +81,7 @@
     {
       "method": "POST",
       "path": "/uploads",
-      "purpose": "A short-lived signed URL to upload one verification document of a declared type and size to the quarantine bucket",
+      "purpose": "A short-lived signed URL to upload one verification document, or one product photo, of a declared type and size to the quarantine bucket",
       "caller": "Signed in",
       "decision": "ADR 0008, Documents (upload URL)"
     },
@@ -105,6 +105,76 @@
       "purpose": "Suspend or restore a person, with a reason; a suspended person cannot sign in and their sessions end",
       "caller": "Staff: admin",
       "decision": "ADR 0008, Who is suspended"
+    },
+    {
+      "method": "GET",
+      "path": "/staff/categories",
+      "purpose": "Every category, turned-off ones included, each with its ETag",
+      "caller": "Staff: admin",
+      "decision": "ADR 0009, Admin category routes"
+    },
+    {
+      "method": "POST",
+      "path": "/staff/categories",
+      "purpose": "Create a category with its parent, order and required attributes",
+      "caller": "Staff: admin",
+      "decision": "ADR 0009, Admin category routes"
+    },
+    {
+      "method": "PATCH",
+      "path": "/staff/categories/{id}",
+      "purpose": "Rename, move, reorder, change required attributes, or turn a category off or on, with If-Match",
+      "caller": "Staff: admin",
+      "decision": "ADR 0009, Admin category routes"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/products/{id}",
+      "purpose": "One of the seller's products with its variants, list prices, stock, unit costs and what still blocks review; carries the ETag PATCH needs",
+      "caller": "Seller",
+      "decision": "ADR 0009, Seller product routes"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/products/{id}/images",
+      "purpose": "Attach an uploaded photo to the seller's draft or rejected product after the upload checks; at most the configured number",
+      "caller": "Seller",
+      "decision": "ADR 0009, Images"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/products/{id}/images/{imageId}",
+      "purpose": "The file of one of the seller's own product photos, drafts included",
+      "caller": "Seller",
+      "decision": "ADR 0009, Images"
+    },
+    {
+      "method": "PATCH",
+      "path": "/seller/products/{id}/images/{imageId}",
+      "purpose": "Describe a photo or move it in the order; If-Match on the photo",
+      "caller": "Seller",
+      "decision": "ADR 0009, Images"
+    },
+    {
+      "method": "DELETE",
+      "path": "/seller/products/{id}/images/{imageId}",
+      "purpose": "Remove a photo from the seller's draft or rejected product, and its file",
+      "caller": "Seller",
+      "decision": "ADR 0009, Images"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/images/{id}",
+      "purpose": "The file of a listed product's photo, while the caller may see the product",
+      "caller": "Public",
+      "decision": "ADR 0009, Images"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/dashboard",
+      "purpose": "The seller dashboard: revenue by day, orders by status, channel mix, top products, low-stock alerts and the order queue, over the last 1 to 90 days",
+      "caller": "Seller organisation: any member",
+      "decision": "ADR 0009, Dashboard route"
     }
   ]
 }

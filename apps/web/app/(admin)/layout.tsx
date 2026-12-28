@@ -30,6 +30,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
+                <Link href="/admin/categories" className="flex min-h-11 items-center px-2 text-ink no-underline hover:underline">
+                  Categories
+                </Link>
+              </li>
+              <li>
                 <Link href="/admin/audit" className="flex min-h-11 items-center px-2 text-ink no-underline hover:underline">
                   Audit log
                 </Link>

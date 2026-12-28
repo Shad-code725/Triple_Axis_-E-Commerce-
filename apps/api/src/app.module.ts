@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { OrdersModule } from './orders/orders.module';
+import { ReportingModule } from './reporting/reporting.module';
 import { DocumentsModule } from './documents/documents.module';
 import { AccessGuard } from './common/access';
 import { IdempotencyInterceptor } from './common/idempotency';
@@ -21,7 +24,7 @@ import { SuspensionModule } from './suspension/suspension.module';
 // Domain modules (identity, catalog, orders, payments, rfq, notifications, ai gateway, admin, reporting)
 // are added here as they are built (Architecture section 3).
 @Module({
-  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule, MeModule, OrganisationsModule, DocumentsModule, VerificationModule, SuspensionModule],
+  imports: [DatabaseModule, RedisModule, SessionModule, MessagesModule, AuditModule, AuthModule, MeModule, OrganisationsModule, DocumentsModule, VerificationModule, SuspensionModule, CatalogModule, OrdersModule, ReportingModule],
   controllers: [HealthController],
   providers: [
     { provide: RATE_LIMIT_CONFIG, useFactory: () => rateLimitConfigFromEnv() },

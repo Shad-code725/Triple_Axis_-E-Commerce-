@@ -7,6 +7,9 @@ export interface DocumentsConfig {
   s3: { endpoint: string | undefined; region: string; accessKeyId: string | undefined; secretAccessKey: string | undefined; forcePathStyle: boolean };
   quarantineBucket: string;
   documentsBucket: string;
+  // Product photos (ADR 0009): checked like documents, then kept unencrypted, since listing photos are public.
+  imagesBucket: string;
+  imageMaxBytes: number;
   uploadUrlTtlSeconds: number;
   maxBytes: number;
   // The largest image the checks will decode, in pixels, so a small file cannot unpack into a huge one.
@@ -22,12 +25,24 @@ export const DOCUMENTS_CONFIG = Symbol('DOCUMENTS_CONFIG');
 export const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'] as const;
 export type DocumentContentType = (typeof DOCUMENT_TYPES)[number];
 
+// The file types a product photo may be (ADR 0009).
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type ImageContentType = (typeof IMAGE_TYPES)[number];
+// The largest photo catalog.product_images accepts (migration 17); configuration may only lower it.
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
 const DEV_KEY = createHash('sha256').update('mercado-atlas development document key, never for real documents').digest();
 
 function positive(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const raw = env[name];
   const value = raw === undefined || raw === '' ? fallback : Number(raw);
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive whole number`);
+  return value;
+}
+
+function imageLimit(env: NodeJS.ProcessEnv): number {
+  const value = positive(env, 'PRODUCT_IMAGE_MAX_BYTES', IMAGE_MAX_BYTES);
+  if (value > IMAGE_MAX_BYTES) throw new Error(`PRODUCT_IMAGE_MAX_BYTES can be at most ${IMAGE_MAX_BYTES} (ADR 0009).`);
   return value;
 }
 
@@ -67,6 +82,8 @@ export function documentsConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Do
     },
     quarantineBucket: bucket('S3_QUARANTINE_BUCKET', 'mercado-quarantine'),
     documentsBucket: bucket('S3_DOCUMENTS_BUCKET', 'mercado-documents'),
+    imagesBucket: bucket('S3_BUCKET', 'mercado-uploads'),
+    imageMaxBytes: imageLimit(env),
     uploadUrlTtlSeconds: positive(env, 'UPLOAD_URL_TTL_SECONDS', 300),
     maxBytes: positive(env, 'DOCUMENT_MAX_BYTES', 10 * 1024 * 1024),
     maxImagePixels: positive(env, 'DOCUMENT_MAX_IMAGE_PIXELS', 50_000_000),
