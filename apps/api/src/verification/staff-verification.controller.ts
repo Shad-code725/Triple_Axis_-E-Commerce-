@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
 import { isUuid, parseUtcIso } from '@mercado-atlas/shared';
 import { z } from 'zod';
 import { Staff } from '../common/access';
 import { ApiError } from '../common/errors';
-import { type Page, parseListQuery } from '../common/pagination';
+import { ListParams, type ListQuery, type Page } from '../common/pagination';
 import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
 import { type QueueCase, StaffVerificationService } from './staff-verification.service';
@@ -45,8 +45,7 @@ export class StaffVerificationController {
   constructor(private readonly staff: StaffVerificationService) {}
 
   @Get()
-  queue(@Query() query: Record<string, unknown>): Promise<Page<QueueCase>> {
-    const list = parseListQuery(query);
+  queue(@ListParams() list: ListQuery): Promise<Page<QueueCase>> {
     return this.staff.queue(list.limit, validCursor(list.cursor));
   }
 

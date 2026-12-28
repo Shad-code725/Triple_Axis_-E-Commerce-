@@ -17,8 +17,9 @@ const DOCS = join(__dirname, '..', '..', '..', 'docs', 'api');
 interface CatalogueRow { method: string; path: string; caller: string }
 const catalogue: CatalogueRow[] = ['endpoints.json', 'additions.json'].flatMap((f) => {
   const rows = (JSON.parse(readFileSync(join(DOCS, f), 'utf8')) as { routes: CatalogueRow[] }).routes;
-  // The spec lists the two probes in one row: "/healthz and /readyz".
-  return rows.flatMap((r) => r.path.split(' and ').map((path) => ({ ...r, path })));
+  // The spec lists the two probes in one row: "/healthz and /readyz", and writes the OpenAPI document's
+  // path with its /api/v1 prefix; every other row is without it.
+  return rows.flatMap((r) => r.path.split(' and ').map((path) => ({ ...r, path: path.replace(/^\/api\/v1(?=\/)/, '') })));
 });
 
 const MEMBER_ROLES: readonly MemberRole[] = ['owner', 'manager', 'stock_clerk', 'finance', 'buyer', 'accountant', 'requester', 'approver', 'procurement_officer', 'finance_viewer'];

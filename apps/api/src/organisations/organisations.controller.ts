@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { isUuid } from '@mercado-atlas/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -6,7 +6,7 @@ import { Member, ORGANISATION_HEADER, SignedIn } from '../common/access';
 import { email, oneContact, phone } from '../common/contact-fields';
 import { ApiError } from '../common/errors';
 import { assertIfMatch, etagOf } from '../common/etag';
-import { parseListQuery } from '../common/pagination';
+import { ListParams, type ListQuery } from '../common/pagination';
 import type { ApiRequest } from '../common/request-context';
 import type { MemberRole } from '../common/session';
 import { ZodBodyPipe } from '../common/validation';
@@ -105,9 +105,8 @@ export class OrganisationsController {
   }
 
   @Get(':id/members') @Member(['owner', 'manager'])
-  async members(@Req() req: ApiRequest, @Param('id') id: string, @Query() query: Record<string, unknown>) {
+  async members(@Req() req: ApiRequest, @Param('id') id: string, @ListParams() list: ListQuery) {
     const orgId = sameOrganisation(req, id);
-    const list = parseListQuery(query);
     const page = await this.organisations.members(orgId, list.limit, list.cursor);
     return { ...page, data: page.data.map(withEtag) };
   }
@@ -145,8 +144,7 @@ export class InvitationsController {
   constructor(private readonly organisations: OrganisationsService) {}
 
   @Get() @SignedIn()
-  async list(@Query() query: Record<string, unknown>) {
-    const list = parseListQuery(query);
+  async list(@ListParams() list: ListQuery) {
     return this.organisations.invitations(list.limit, list.cursor);
   }
 

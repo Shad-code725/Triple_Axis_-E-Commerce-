@@ -140,6 +140,7 @@ const LISTS = ['/seller/products', '/seller/stock', '/seller/dashboard', '/me', 
 // Routes with no other tenant to reach, and why. Anything else must be in CASES or LISTS.
 const NO_TENANT: Record<string, string> = {
   'GET /healthz': 'no data',
+  'GET /openapi.json': 'the API description, the same for every caller (TC-INT-13)',
   'GET /readyz': 'no data',
   'GET /catalog/categories': 'the category tree is public and belongs to no tenant',
   'PATCH /me': "changes the caller's own profile; takes no identifier",

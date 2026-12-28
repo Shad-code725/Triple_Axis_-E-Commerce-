@@ -25,7 +25,7 @@ const PACKAGES = {
       { name: 'AI gateway', folders: ['assistant'], min: 70 },
       { name: 'Admin and audit', folders: ['audit'], min: 70 },
       { name: 'Reporting', folders: ['reporting'], min: 70 },
-      { name: 'Shared plumbing (not a domain module)', folders: ['common', 'db', 'redis', 'rate-limit', 'health', '.'], min: null },
+      { name: 'Shared plumbing (not a domain module)', folders: ['common', 'db', 'redis', 'rate-limit', 'health', 'openapi', '.'], min: null },
     ],
   },
   shared: {

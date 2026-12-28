@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res, StreamableFile } from '@nestjs/common';
 import { isUuid } from '@mercado-atlas/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { Member, Public } from '../common/access';
 import { ApiError } from '../common/errors';
 import { assertIfMatch, etagOf } from '../common/etag';
-import { parseListQuery } from '../common/pagination';
+import { ListParams, type ListQuery } from '../common/pagination';
 import type { ApiRequest } from '../common/request-context';
 import type { MemberRole } from '../common/session';
 import { ZodBodyPipe } from '../common/validation';
@@ -84,8 +84,7 @@ export class SellerProductsController {
   constructor(private readonly products: ProductsService) {}
 
   @Get() @Member(SELLER, { seller: true })
-  list(@Req() req: ApiRequest, @Query() query: Record<string, unknown>) {
-    const q = parseListQuery(query, { filters: ['status'] });
+  list(@Req() req: ApiRequest, @ListParams({ filters: ['status'] }) q: ListQuery) {
     const status = q.filters.status;
     if (status !== undefined && !(STATUSES as readonly string[]).includes(status)) {
       throw new ApiError('invalid_query', undefined, [{ field: 'status', code: 'unknown', message: `status is one of ${STATUSES.join(', ')}.` }]);
@@ -217,8 +216,7 @@ export class SellerStockController {
   constructor(private readonly stock: StockService) {}
 
   @Get() @Member(SELLER, { seller: true })
-  list(@Req() req: ApiRequest, @Query() query: Record<string, unknown>) {
-    const q = parseListQuery(query, { filters: ['low'] });
+  list(@Req() req: ApiRequest, @ListParams({ filters: ['low'] }) q: ListQuery) {
     const low = q.filters.low;
     if (low !== undefined && low !== 'true' && low !== 'false') {
       throw new ApiError('invalid_query', undefined, [{ field: 'low', code: 'invalid', message: 'low is true or false.' }]);
