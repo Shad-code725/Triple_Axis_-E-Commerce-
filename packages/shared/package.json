@@ -17,10 +17,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage && node ../../tooling/coverage-report/by-module.mjs shared"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
