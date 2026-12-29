@@ -71,6 +71,9 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
 10. **Regression and the gate report.**
     - The full suite (unit, API, schema and RLS checks, e2e at 360 px with axe, tenant isolation, audit chain) runs green on `main`.
     - `docs/R1-GATE.md`: each criterion of Test Plan 4.1 and the R1 row of 4.2 with its evidence (test, CI run or document), or what blocks it and who owns it; open defects by severity.
+    - Built: `docs/R1-GATE.md`. The gate cannot pass yet: seven blockers, each with its owner (staging; the accepted glibc High; the approved privacy texts; the field review; Sprint 5 not on `main`; branch protection; unsigned deferrals of the Medium and Low gaps). Of the 30 R1 cases, 21 pass in full, 2 pass for everything built so far, 5 are partly done and 2 are blocked.
+    - Run on the branch, not yet on `main` (blocker B5): lint, build, typecheck, 326 API and 15 shared tests with coverage by module, 184 schema, 163 RLS and 33 seed checks, 74 end-to-end tests, the dependency scan, both images checked, the local ZAP scan.
+    - Added while checking the cases: `e2e/layout.spec.ts` measures every signed-in screen at 360 px (sideways scroll and 44 px controls) as a shopper, a seller's owner, an admin and an officer, since only the signed-out pages and the console had the full check (TC-INT-01); and a schema check that 100,000 order, RFQ and purchase-order references are all distinct and readable (TC-DAT-04).
 
 ## Blocked until there is an AWS account (ADR 0006)
 These stay open in the gate report, as decided below:

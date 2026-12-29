@@ -339,6 +339,19 @@ async function expectValue(db, name, sql, params, check) {
   for (let i = 0; i < 8; i += 1) await q("INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes, sort_order) VALUES ($1, 'images/' || $2, 'h', 'image/jpeg', 1000, $2::int)", [drill, String(i)]);
   await expectError(db, 'a product has at most 8 images (setting)', "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/9', 'h', 'image/jpeg', 1000)", [drill], /at most 8 images/);
 
+  // ---- short references never collide (TC-DAT-04, FR-DAT-04): each reference column's own default, made
+  // 100,000 times, gives 100,000 distinct values in its readable form.
+  for (const [table, form] of [['orders.orders', /^ORD-\d{8}$/], ['rfq.rfqs', /^RFQ-\d{6}$/], ['rfq.purchase_orders', /^PO-\d+$/]]) {
+    const def = (await q(`SELECT pg_get_expr(d.adbin, d.adrelid) AS expr FROM pg_attrdef d
+                            JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+                           WHERE d.adrelid = $1::regclass AND a.attname = 'reference'`, [table]))[0];
+    if (def === undefined) { bad(`${table} references never collide`, 'no default on reference'); continue; }
+    const r = (await q(`SELECT count(*)::int AS n, count(DISTINCT v)::int AS d, bool_and(v ~ $1) AS shaped
+                          FROM (SELECT ${def.expr} AS v FROM generate_series(1, 100000)) t`, [form.source]))[0];
+    if (r.n === 100000 && r.d === 100000 && r.shaped) ok(`${table}: 100,000 references, all distinct and readable`);
+    else bad(`${table} references never collide`, JSON.stringify(r));
+  }
+
   // ---- a fixed search_path (19_search_path.sql; Sprint 5 task 9)
   const fns = await q(`SELECT n.nspname || '.' || p.proname AS name, p.prosecdef AS definer,
                               (SELECT c FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%') AS sp
