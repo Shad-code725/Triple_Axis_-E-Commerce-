@@ -128,7 +128,7 @@ function Authenticator() {
           </div>
         </div>
       ) : step.kind === 'setup' ? (
-        <form onSubmit={confirm} noValidate className="flex flex-col gap-4">
+        <form method="post" onSubmit={confirm} noValidate className="flex flex-col gap-4">
           <p className="text-sm">Add Mercado Atlas to an authenticator app on your phone, then enter the code it shows.</p>
           <div className="text-sm">
             <p>Enter this key in the app (time-based):</p>
@@ -150,7 +150,7 @@ function Authenticator() {
           </div>
         </form>
       ) : step.kind === 'new-codes' || step.kind === 'turn-off' ? (
-        <form onSubmit={step.kind === 'new-codes' ? newCodes : turnOff} noValidate className="flex flex-col gap-4">
+        <form method="post" onSubmit={step.kind === 'new-codes' ? newCodes : turnOff} noValidate className="flex flex-col gap-4">
           <p className="text-sm">
             {step.kind === 'new-codes'
               ? 'New recovery codes replace all your old ones. Enter the code from your app to continue.'

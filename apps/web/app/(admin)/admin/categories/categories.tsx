@@ -176,7 +176,7 @@ function NewCategory({ rows, csrf, onDone }: { rows: CategoryRow[]; csrf: string
 
   return (
     <Card title="Add a category">
-      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
         {problem !== null && (problem.errors ?? []).length === 0 ? <Alert>{summary(problem)}</Alert> : null}
         <div className="grid gap-4 md:grid-cols-2">
           <Field
@@ -240,7 +240,7 @@ function EditCategory({ row, rows, csrf, onCancel, onDone }: { row: CategoryRow;
 
   return (
     <Card title={`Change ${row.name}`} description={`Web address name: ${row.slug}`}>
-      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
         {problem !== null && problem.status === 412 ? (
           <Alert title="Someone else changed this category">Close this form and open it again to see the latest version.</Alert>
         ) : problem !== null && (problem.errors ?? []).length === 0 ? (

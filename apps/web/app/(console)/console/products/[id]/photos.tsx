@@ -100,7 +100,7 @@ export function Photos({ editing }: { editing: Editing }) {
         ))}
       </ol>
       {editable && !full ? (
-        <form onSubmit={(e) => void add(e)} className="flex flex-col gap-4 border-t border-line pt-4" noValidate>
+        <form method="post" onSubmit={(e) => void add(e)} className="flex flex-col gap-4 border-t border-line pt-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="photo-file" className="text-sm font-semibold text-ink">
               Photo

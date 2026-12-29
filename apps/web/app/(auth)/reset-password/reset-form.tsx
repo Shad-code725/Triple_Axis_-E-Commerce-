@@ -55,7 +55,7 @@ export function ResetForm() {
   }
   if (contact !== null) {
     return (
-      <form key="reset" onSubmit={(e) => void reset(e)} noValidate className="flex flex-col gap-4">
+      <form method="post" key="reset" onSubmit={(e) => void reset(e)} noValidate className="flex flex-col gap-4">
         {alert}
         <p className="text-sm">If an account uses {'phone' in contact ? 'this number' : 'this email address'}, we sent it a 6-digit code. It works for 10 minutes.</p>
         <Field id="code" label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} error={err('code')} />
@@ -66,7 +66,7 @@ export function ResetForm() {
     );
   }
   return (
-    <form key="request" onSubmit={(e) => void request(e)} noValidate className="flex flex-col gap-4">
+    <form method="post" key="request" onSubmit={(e) => void request(e)} noValidate className="flex flex-col gap-4">
       {alert}
       <Field id="contact" label="Mobile number or email" autoComplete="username" error={err('contact') ?? err('phone') ?? err('email')} />
       <Button busy={busy}>Send a code</Button>

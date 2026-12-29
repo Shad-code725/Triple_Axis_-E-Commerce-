@@ -206,7 +206,7 @@ function Details({ editing, attributes, etag }: { editing: Editing; attributes: 
   return (
     <Card title="Details">
       {problem !== null ? <Alert>{summary(problem)}</Alert> : null}
-      <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
         <Field id="title" label="Title" value={title} error={fieldMessage(problem, 'title')} onChange={(e) => setTitle(e.target.value)} />
         <TextArea id="description" label="Description" value={description} error={fieldMessage(problem, 'description')} onChange={(e) => setDescription(e.target.value)} />
         <ChannelPicker idPrefix="edit" value={channels} onChange={setChannels} problem={problem} />

@@ -22,7 +22,7 @@ export function ChooseAccount() {
   }
 
   return (
-    <form onSubmit={next} noValidate className="flex w-full flex-col items-center gap-6">
+    <form method="post" onSubmit={next} noValidate className="flex w-full flex-col items-center gap-6">
       {missing ? (
         <div className="w-full max-w-xl">
           <Alert tone="danger">Choose the account that fits how you trade.</Alert>

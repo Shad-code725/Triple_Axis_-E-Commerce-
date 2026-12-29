@@ -117,7 +117,7 @@ function AddVariant({ editing, onDone }: { editing: Editing; onDone: () => void 
         Add a variant
       </h3>
       {problem !== null ? <Alert>{summary(problem)}</Alert> : null}
-      <form onSubmit={(e) => void submit(e)} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <form method="post" onSubmit={(e) => void submit(e)} className="grid gap-4 sm:grid-cols-2" noValidate>
         <Field id="v-sku" label="Stock code (SKU)" hint="Your own code, for example DRILL-18." value={f.sku} error={fieldMessage(problem, 'sku')} onChange={set('sku')} />
         <Field id="v-option" label="Option" hint="Optional, for example Size: 18 V." value={f.option} error={fieldMessage(problem, 'option_values')} onChange={set('option')} />
         <Field id="v-unit" label="Unit of sale" hint="For example piece, kg or litre." value={f.unit} error={fieldMessage(problem, 'unit')} onChange={set('unit')} />
@@ -176,7 +176,7 @@ function ChangeVariant({ variant, editing, onDone }: { variant: Variant; editing
         Change {variant.sku}
       </h3>
       {problem !== null ? <Alert>{summary(problem)}</Alert> : null}
-      <form onSubmit={(e) => void submit(e)} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <form method="post" onSubmit={(e) => void submit(e)} className="grid gap-4 sm:grid-cols-2" noValidate>
         <Field id="c-price" label="Price (RWF)" inputMode="numeric" value={price} error={fieldMessage(problem, 'price')} onChange={(e) => setPrice(e.target.value)} />
         <Field
           id="c-cost"

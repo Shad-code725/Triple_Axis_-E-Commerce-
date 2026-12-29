@@ -516,7 +516,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
-| V14.2.1 | 1 | Met | Sensitive values go in bodies or headers: credentials, codes, phone numbers and tokens are never in the URL (sign-up keeps the phone number out of the URL, `verify-phone-form.tsx`). |  |
+| V14.2.1 | 1 | Met | Sensitive values go in bodies or headers: credentials, codes, phone numbers and tokens are never in the URL (sign-up keeps the phone number out of the URL, `verify-phone-form.tsx`). Every form says `method="post"`, so a form sent before its script runs does not put its fields in the address either; found by the ZAP baseline (rule 10024) and tested with JavaScript off (`e2e/forms.spec.ts`). |  |
 | V14.2.2 | 2 | Met | API answers default to `Cache-Control: no-store`; only listed product photos are `public, max-age=300` (`common/security-headers.middleware.ts`). Pages render per request with `no-store`. |  |
 | V14.2.3 | 2 | Met | No trackers, analytics or third-party scripts on any page. |  |
 | V14.2.4 | 2 | Gap | Follows the classification of V14.1.1. | G7 |

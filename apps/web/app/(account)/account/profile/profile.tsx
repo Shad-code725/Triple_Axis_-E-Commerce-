@@ -71,7 +71,7 @@ function Details() {
 
   return (
     <Card title="Your details">
-      <form key={etag ?? ''} onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-4">
+      <form method="post" key={etag ?? ''} onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-4">
         {problem === null || problem.errors.length > 0 ? null : <Alert>{summary(problem)}</Alert>}
         {problem !== null && problem.errors.length > 0 && !problem.errors.some((x) => ['full_name', 'phone', 'email'].includes(x.field)) ? <Alert>{problem.errors[0]?.message}</Alert> : null}
         {saved === null ? null : <Alert tone="success">{saved}</Alert>}
@@ -142,7 +142,7 @@ function PhoneCheck() {
                 </Button>
               </div>
             ) : (
-              <form onSubmit={(e) => void check(e)} noValidate className="flex flex-col gap-4">
+              <form method="post" onSubmit={(e) => void check(e)} noValidate className="flex flex-col gap-4">
                 <Alert tone="info">We sent a 6-digit code by SMS. It works for 10 minutes.</Alert>
                 <Field id="code" label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} error={fieldMessage(problem, 'code')} />
                 <div className="flex flex-wrap gap-2">
@@ -220,7 +220,7 @@ function PrivacyChoices() {
         })}
       </ul>
       <p className="text-sm text-ink-muted">The terms and privacy notice stay accepted while your account exists.</p>
-      <form key={rows[0]?.id ?? 'none'} onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-2">
+      <form method="post" key={rows[0]?.id ?? 'none'} onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-2">
         {problem === null ? null : <Alert>{summary(problem)}</Alert>}
         {saved ? <Alert tone="success">Your choices are saved.</Alert> : null}
         <fieldset>

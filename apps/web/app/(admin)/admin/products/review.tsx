@@ -182,7 +182,7 @@ function ProductScreen({ me, product, onBack, onDecided }: { me: Me; product: Re
           </Card>
         </div>
         <Card title="Decision">
-          <form onSubmit={(e) => void decide(e)} className="flex flex-col gap-4" noValidate>
+          <form method="post" onSubmit={(e) => void decide(e)} className="flex flex-col gap-4" noValidate>
             {problem === null || fieldMessage(problem, 'note') !== undefined ? null : <Alert>{summary(problem)}</Alert>}
             {verified ? null : (
               <Alert tone="warning" title="The seller is not verified">

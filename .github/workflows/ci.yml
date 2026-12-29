@@ -94,6 +94,17 @@ jobs:
         env:
           WEB_URL: http://localhost:3000
           API_LOG: ${{ runner.temp }}/api.log
+      # Sprint 5 task 7 (TC-NFR-SEC-04): OWASP ZAP's passive scan of the web app and of the API's routes from
+      # its OpenAPI document, the local stand-in for the scan of staging. A High finding fails the build.
+      - name: Dynamic scan (ZAP, passive)
+        run: tooling/zap/scan.sh http://localhost:3000 http://localhost:3001 "$RUNNER_TEMP/zap"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-reports
+          path: ${{ runner.temp }}/zap
+          retention-days: 90
+          if-no-files-found: ignore
       - if: failure()
         run: |
           docker compose logs --no-color

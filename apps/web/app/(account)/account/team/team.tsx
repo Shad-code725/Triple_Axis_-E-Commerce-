@@ -210,7 +210,7 @@ function Invite({ org, roles, csrf, onDone }: { org: string; roles: Role[]; csrf
   const contactError = local.contact ?? fieldMessage(problem, 'phone') ?? fieldMessage(problem, 'email');
   return (
     <Card title="Invite someone" description="They need a Mercado Atlas account first. They see the invitation when they sign in, and join only if they accept.">
-      <form onSubmit={(e) => void invite(e)} noValidate className="flex flex-col gap-4">
+      <form method="post" onSubmit={(e) => void invite(e)} noValidate className="flex flex-col gap-4">
         {problem === null || problem.errors.length > 0 ? null : <Alert>{summary(problem)}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="contact" label="Their mobile number or email" autoComplete="off" error={contactError} />
@@ -253,7 +253,7 @@ function ChangeMember({ org, member, roles, csrf, onCancel, onDone }: { org: str
 
   return (
     <Card title={`Change ${member.full_name}`}>
-      <form onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-4">
+      <form method="post" onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-4">
         {problem === null || problem.errors.length > 0 ? null : <Alert>{summary(problem)}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Select id="change_role" label="Role" defaultValue={member.role} error={fieldMessage(problem, 'role')}>
