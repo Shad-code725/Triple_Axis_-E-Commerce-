@@ -104,7 +104,7 @@ function Review({ editing, attributes }: { editing: Editing; attributes: Attribu
 
   async function send() {
     setBusy(true);
-    apply(await api<Product>('POST', `seller/products/${product.id}/submit`, {}, csrf, seller.organisation_id), 'Sent for review. You will hear when it is listed or sent back.');
+    apply(await api<Product>('POST', `seller/products/${product.id}/submit`, {}, csrf, seller.organisation_id), 'Sent for review. Its status shows here once it is listed or sent back.');
     setBusy(false);
   }
 
@@ -206,7 +206,7 @@ function Details({ editing, attributes, etag }: { editing: Editing; attributes: 
   return (
     <Card title="Details">
       {problem !== null ? <Alert>{summary(problem)}</Alert> : null}
-      <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
         <Field id="title" label="Title" value={title} error={fieldMessage(problem, 'title')} onChange={(e) => setTitle(e.target.value)} />
         <TextArea id="description" label="Description" value={description} error={fieldMessage(problem, 'description')} onChange={(e) => setDescription(e.target.value)} />
         <ChannelPicker idPrefix="edit" value={channels} onChange={setChannels} problem={problem} />

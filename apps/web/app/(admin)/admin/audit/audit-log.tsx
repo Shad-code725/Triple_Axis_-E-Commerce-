@@ -164,7 +164,7 @@ function Search() {
 
   return (
     <Card title="Search">
-      <form onSubmit={search} noValidate className="flex flex-col gap-4">
+      <form method="post" onSubmit={search} noValidate className="flex flex-col gap-4">
         {problem === null || problem.errors.length > 0 ? null : <Alert>{summary(problem)}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="action" label="Action" hint="For example organisation.suspended" autoComplete="off" />

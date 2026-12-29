@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { registerByApi, signInWithPassword } from './helpers';
 
 // Sprint 3 task 1b: the landing page, the two-step sign-up (choose the account type, then the details) and

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { registerByApi, signInWithPassword, withDb } from './helpers';
 
 // Sprint 4 task 6: the Business Console (FR-PLT-14, FR-PLT-16, FR-SEL-01, FR-SEL-02, FR-INT-01; TC-PLT-14,
@@ -102,7 +103,7 @@ test.describe('Business Console (FR-PLT-14, FR-SEL-01, FR-SEL-02)', () => {
     await withDb((db) => db.query(`UPDATE identity.organisations SET verification_status = 'verified' WHERE id = $1`, [org]));
     await page.reload();
     await review.getByRole('button', { name: 'Send for review' }).click();
-    await expect(page.getByText('Sent for review. You will hear when it is listed or sent back.')).toBeVisible();
+    await expect(page.getByText('Sent for review. Its status shows here once it is listed or sent back.')).toBeVisible();
     await expect(page.getByText('Waiting for review', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save the details' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Add a variant' })).toHaveCount(0);

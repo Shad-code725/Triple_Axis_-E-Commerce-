@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { codeSentTo, e164, grantAdmin, newPhone, PASSWORD, registerByApi, signInWithPassword, totp } from './helpers';
 
 // Sprint 2 task 8 (ADR 0007): sign-up, phone check, sign-in with and without a second factor, and password

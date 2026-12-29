@@ -1,0 +1,26 @@
+# The image build context (Sprint 5 task 6; ASVS V13.4.1, V15.2.3). Allow-list: everything is left out
+# except what the two Dockerfiles copy. Never .git, .env files, local builds or test output.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages/shared/
+!apps/api/
+!apps/web/
+# Inside the allowed folders: local installs and builds, test code and test output, secrets.
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/.env*
+**/*.test.ts
+**/*.test.tsx
+apps/api/src/testing
+apps/api/vitest.config.mts
+packages/shared/vitest.config.mts
+apps/web/e2e
+apps/web/playwright.config.ts

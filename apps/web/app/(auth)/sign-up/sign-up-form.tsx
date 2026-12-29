@@ -70,7 +70,7 @@ export function SignUpForm({ type }: { type: AccountType }) {
 
   const err = (field: string) => local[field] ?? fieldMessage(problem, field);
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+    <form method="post" onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
       {problem === null ? null : <Alert>{summary(problem)}</Alert>}
       <Field id="full_name" label="Your name" autoComplete="name" error={err('full_name')} />
       {type === 'shopper' ? null : <Field id="organisation_name" label="Business or organisation name" autoComplete="organization" error={err('organisation_name')} />}

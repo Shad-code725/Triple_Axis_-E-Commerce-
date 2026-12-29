@@ -85,7 +85,7 @@ export function SignInForm({ next, registered }: { next: string | null; register
 
   if (step.kind === 'code') {
     return (
-      <form key="code" onSubmit={(e) => void code(e, step)} noValidate className="flex flex-col gap-4">
+      <form method="post" key="code" onSubmit={(e) => void code(e, step)} noValidate className="flex flex-col gap-4">
         {alert}
         <p className="text-sm">{step.recovery ? 'Enter one of the recovery codes you saved. Each works once.' : 'Open your authenticator app and enter the 6-digit code for Mercado Atlas.'}</p>
         {step.recovery ? (
@@ -101,7 +101,7 @@ export function SignInForm({ next, registered }: { next: string | null; register
 
   if (step.kind === 'setup') {
     return (
-      <form key="setup" onSubmit={(e) => void confirm(e, step)} noValidate className="flex flex-col gap-4">
+      <form method="post" key="setup" onSubmit={(e) => void confirm(e, step)} noValidate className="flex flex-col gap-4">
         {alert}
         <h2 className="text-base font-semibold">Set up an authenticator app</h2>
         <p className="text-sm">Staff accounts need a second step at sign-in. Add Mercado Atlas to an authenticator app on your phone, then enter the code it shows.</p>
@@ -144,7 +144,7 @@ export function SignInForm({ next, registered }: { next: string | null; register
   }
 
   return (
-    <form key="password" onSubmit={(e) => void password(e)} noValidate className="flex flex-col gap-4">
+    <form method="post" key="password" onSubmit={(e) => void password(e)} noValidate className="flex flex-col gap-4">
       {registered ? <Alert tone="success">Your account is ready. Sign in to continue.</Alert> : null}
       {alert}
       <Field id="contact" label="Mobile number or email" autoComplete="username" error={local ?? fieldMessage(problem, 'phone') ?? fieldMessage(problem, 'email')} />

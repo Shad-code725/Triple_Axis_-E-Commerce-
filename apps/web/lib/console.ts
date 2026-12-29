@@ -148,6 +148,24 @@ export function categoryOptions(nodes: CategoryNode[], trail: string[] = []): Ar
   return nodes.flatMap((n) => [{ node: n, path: [...trail, n.name].join(' › ') }, ...categoryOptions(n.children, [...trail, n.name])]);
 }
 
+// A product as the admin reviews it (GET /staff/products; Sprint 5 task 1). No unit costs: only the seller
+// sees those (TC-SEL-02).
+export interface ReviewProduct {
+  id: string;
+  title: string;
+  description: string;
+  status: ProductStatus;
+  channels: Channel[];
+  attributes: Record<string, string>;
+  category: { id: string; name: string };
+  seller: { id: string; legal_name: string; verification_status: string };
+  moderation_note: string | null;
+  submitted_at: string;
+  reviewed_at: string | null;
+  variants: Array<{ id: string; sku: string; option_values: Record<string, string>; unit: string; pack_size: number; min_order_qty: number; active: boolean; price: number | null; on_hand: number }>;
+  images: Array<{ id: string; content_type: string; alt_text: string; sort_order: number; url: string }>;
+}
+
 // Whole Rwandan francs, as people in Kigali write them (FR-DAT-03): "68,000 RWF".
 export function rwf(amount: number): string {
   return `${new Intl.NumberFormat('en-RW', { maximumFractionDigits: 0 }).format(amount)} RWF`;

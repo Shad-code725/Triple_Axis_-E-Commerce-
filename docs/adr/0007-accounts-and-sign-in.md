@@ -51,7 +51,7 @@ How it works:
   - Codes follow RFC 6238 (SHA-1, 6 digits, 30 seconds), with one step of clock drift either way. The last accepted step is stored, so a code cannot be used twice.
   - A session records whether it passed a second factor. Staff routes refuse an admin whose session did not, for instance one signed in before the admin role was granted.
   - Signed-in users manage their own authenticator under `/me/mfa`: status, setup, confirm (which also marks the current session), new recovery codes (with a code from the app), and turning it off (with a code; refused for admins). Wrong codes there count towards the same lockout.
-  - Recovery codes: 10, each 10 characters without look-alike letters, shown once and stored as SHA-256 hashes salted with the user id. Using one is audited.
+  - Recovery codes: 10, each 10 characters without look-alike letters, shown once and stored with scrypt and a random salt each, like passwords (since 28 December 2026; codes stored before as SHA-256 salted with the user id still work once until replaced). Using one is audited.
   - Secrets are encrypted with AES-256-GCM under `MFA_ENCRYPTION_KEY` (the `mfa-key` secret, ADR 0006), with the user id as associated data. `MFA_KEY_VERSION` is stored with each row. Outside production a fixed development key is used; production refuses to start without a key.
   - Turning an authenticator on or off, replacing recovery codes and using one are audited (FR-PLT-45).
 - **Web screens** (`apps/web`, route group `(auth)`): `/sign-up`, `/verify-phone`, `/sign-in` (with the second-factor and first-authenticator steps) and `/reset-password`, plus `/privacy` and `/terms`.
@@ -65,7 +65,7 @@ How it works:
 - **One-time codes** are 6 digits from a secure random source, stored in Redis as a salted SHA-256 hash, single use, with an expiry and a limit on wrong guesses. A new code replaces the previous one for the same purpose and address. The send limits count every purpose together for one phone or email.
 - **Wrong passwords** are counted per account. Reaching the limit locks sign-in for the lockout period, whatever password is sent; a successful sign-in clears the count and a password reset lifts the lock.
 - **Request limits:** every route counts against a per-IP bucket and, when a session cookie is sent, a per-session bucket, in one-minute windows (DB spec 10.1). Auth routes have a tighter bucket. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a 429 adds `Retry-After`. Behind a load balancer `TRUST_PROXY_HOPS` says how many proxies to trust for the client address.
-- **Passwords** are hashed with scrypt (Node's built-in implementation).
+- **Passwords** are hashed with scrypt (Node's built-in implementation). Since 28 December 2026 the cost is N=2^15, r=8, p=3, an OWASP Password Storage Cheat Sheet setting (ASVS V11.4.2; it was p=1). The cost is stored with each hash, and a hash made at a lower cost is replaced at the next successful sign-in.
 - **Messages:** SMS and email go through a sender interface that takes a template name and parameters; the wording belongs to the real sender. Until the SMS gateway is chosen (Project Plan, Sprint 1), a development sender logs messages instead of sending them. In production the API refuses to start unless `MESSAGE_SENDER` is set, so the development sender is only used where it was chosen on purpose.
 
 Starting values, all configuration (the API spec leaves limits to load testing):

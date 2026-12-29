@@ -1,6 +1,6 @@
 # Sprint 1 task 3. Runs on every pull request and on main (Architecture 8.2, NFR-MNT-01: CI blocks merges
-# that fail tests; NFR-SEC-04/05: dependency and secret scans). Make the three jobs required checks in the
-# branch protection rule for main.
+# that fail tests; NFR-SEC-04/05: dependency, container and secret scans). Make every job a required check
+# in the branch protection rule for main.
 name: CI
 
 on:
@@ -37,8 +37,10 @@ jobs:
         run: pnpm turbo run build typecheck
       - name: Lint
         run: pnpm lint
-      - name: Unit and API tests
-        run: pnpm turbo run test --filter=!@mercado-atlas/db
+      # NFR-MNT-01, TC-NFR-MNT-01: the tests run with coverage; the table per module goes to the job summary,
+      # and a domain module under its threshold fails the job (tooling/coverage-report/by-module.mjs).
+      - name: Unit and API tests, coverage by module
+        run: pnpm turbo run test:coverage --filter=!@mercado-atlas/db
       - name: Schema, RLS and migration checks
         run: pnpm db:check
 
@@ -92,6 +94,17 @@ jobs:
         env:
           WEB_URL: http://localhost:3000
           API_LOG: ${{ runner.temp }}/api.log
+      # Sprint 5 task 7 (TC-NFR-SEC-04): OWASP ZAP's passive scan of the web app and of the API's routes from
+      # its OpenAPI document, the local stand-in for the scan of staging. A High finding fails the build.
+      - name: Dynamic scan (ZAP, passive)
+        run: tooling/zap/scan.sh http://localhost:3000 http://localhost:3001 "$RUNNER_TEMP/zap"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-reports
+          path: ${{ runner.temp }}/zap
+          retention-days: 90
+          if-no-files-found: ignore
       - if: failure()
         run: |
           docker compose logs --no-color
@@ -126,6 +139,38 @@ jobs:
           done
       - name: Module tests (mocked AWS)
         run: tofu -chdir=infra/modules/environment test
+
+  images:
+    name: Container images, scan and SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      # Sprint 5 task 6 (NFR-SEC-04, TC-NFR-SEC-04): both images built as ECS Fargate will run them (ADR 0006).
+      - name: Build the images
+        run: |
+          docker build -f apps/api/Dockerfile -t "mercado-atlas/api:$GITHUB_SHA" .
+          docker build -f apps/web/Dockerfile -t "mercado-atlas/web:$GITHUB_SHA" .
+      # Not root; no .git, .env, sources or tests; no critical or high finding or secret in any layer
+      # (Architecture 8.2). Each unit's SBOM and full scan are kept with the run (ASVS V15.1.2).
+      - name: Check, scan and write the SBOMs
+        run: |
+          status=0
+          for unit in api web; do
+            echo "::group::$unit"
+            tooling/images/check.sh "$unit" "mercado-atlas/$unit:$GITHUB_SHA" "$RUNNER_TEMP/images" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-sbom-and-scan
+          path: ${{ runner.temp }}/images
+          retention-days: 90
+          if-no-files-found: ignore
 
   dependencies:
     name: Dependency scan

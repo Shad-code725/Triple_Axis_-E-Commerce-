@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { codeSentTo, e164, newPhone, registerByApi, signInAsNewAdmin, signInWithPassword, totp } from './helpers';
 
 const axe = async (page: Page) => {

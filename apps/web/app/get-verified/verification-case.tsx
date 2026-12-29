@@ -249,7 +249,7 @@ function Upload({ caseId, docType, label, org, csrf, onSent }: { caseId: string;
   }
 
   return (
-    <form onSubmit={(e) => void send(e)} className="flex flex-col gap-2 sm:flex-row sm:items-end" noValidate>
+    <form method="post" onSubmit={(e) => void send(e)} className="flex flex-col gap-2 sm:flex-row sm:items-end" noValidate>
       <div className="flex grow flex-col gap-1.5">
         <label htmlFor={id} className="text-sm text-ink-muted">
           {label}: choose a file (PDF, JPEG or PNG)
@@ -285,7 +285,7 @@ function Location({ org, csrf, etag, district, sector, onSaved }: { org: string;
   }
 
   return (
-    <form onSubmit={(e) => void save(e)} className="flex flex-col gap-3" noValidate>
+    <form method="post" onSubmit={(e) => void save(e)} className="flex flex-col gap-3" noValidate>
       {problem === null || problem.errors.length > 0 ? null : (
         <p role="alert" className="text-sm font-medium text-danger">
           {summary(problem)}

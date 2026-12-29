@@ -1,8 +1,8 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { isUuid, parseUtcIso } from '@mercado-atlas/shared';
 import { Staff } from '../common/access';
 import { ApiError, type FieldError } from '../common/errors';
-import { type Page, parseListQuery, toPage } from '../common/pagination';
+import { ListParams, type ListQuery, type Page, toPage } from '../common/pagination';
 import { currentDb } from '../db/database.service';
 
 export interface AuditRow {
@@ -48,8 +48,7 @@ function isUtcTime(value: string): boolean {
 export class AuditLogController {
   // Search by subject, actor and time, newest first. occurred_from is inclusive, occurred_to exclusive.
   @Get()
-  async search(@Query() query: Record<string, unknown>): Promise<Page<AuditRow>> {
-    const list = parseListQuery(query, { filters: FILTERS });
+  async search(@ListParams({ filters: FILTERS }) list: ListQuery): Promise<Page<AuditRow>> {
     const f = list.filters;
     const errors: FieldError[] = [];
     for (const name of UUID_FILTERS) {

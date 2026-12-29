@@ -45,7 +45,7 @@ export function NewProduct() {
       <PageHeader title="Add a product" description="Saved as a draft. Add variants, prices, stock and photos next, then send it for review." />
       {problem !== null ? <Alert>{summary(problem)}</Alert> : null}
       <Card>
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+        <form method="post" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
           <Select id="category" label="Category" value={categoryId} error={fieldMessage(problem, 'category_id')} onChange={(e) => { setCategoryId(e.target.value); setAttributes({}); }}>
             <option value="">Choose a category</option>
             {options.map((o) => (

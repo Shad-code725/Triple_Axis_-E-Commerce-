@@ -1,3 +1,4 @@
+import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import { ApiError, type FieldError } from './errors';
 
 // DB spec 10.1: ?limit=25&cursor=..., at most 100; plain filter parameters; sort=-field; unknown filters
@@ -98,3 +99,9 @@ export function toPage<T>(rows: T[], limit: number, cursorOf: (last: T) => Curso
     page: { next_cursor: hasMore && last !== undefined ? encodeCursor(cursorOf(last)) : null, has_more: hasMore },
   };
 }
+
+// A list route's query (DB spec 10.1), parsed before the handler runs. Declared on the parameter so the
+// OpenAPI document (src/openapi) can list the route's cursor, limit, filters and sort.
+export const listQueryFactory = (spec: ListSpec | undefined, ctx: ExecutionContext): ListQuery =>
+  parseListQuery(ctx.switchToHttp().getRequest<{ query: Record<string, unknown> }>().query, spec ?? {});
+export const ListParams = createParamDecorator(listQueryFactory);

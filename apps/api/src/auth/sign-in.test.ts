@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { randomBytes, scrypt } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SignedIn } from '../common/access';
@@ -73,6 +74,28 @@ describe('sign-in', () => {
       expect(String(res.headers['set-cookie'])).toMatch(/HttpOnly; Secure; SameSite=Lax/);
       expect((await me(cookieOf(res)).expect(200)).body.user_id).toBe(u.id);
     }
+  });
+
+  // G2 (ASVS V11.4.2): a hash made at the old cost is replaced at the next right password, and the
+  // profile's updated_at (its ETag) does not move.
+  it('upgrades a password hash made at an older cost', async () => {
+    const u = await signUp();
+    const old = await new Promise<string>((resolve, reject) => {
+      const salt = randomBytes(16);
+      scrypt(PASSWORD, salt, 32, { N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, key) =>
+        e === null ? resolve(['scrypt', 32_768, 8, 1, salt.toString('base64url'), key.toString('base64url')].join('$')) : reject(e));
+    });
+    const before = await testDb.pool().query<{ updated_at: Date }>(
+      `UPDATE identity.users SET password_hash = $2 WHERE id = $1 RETURNING updated_at`, [u.id, old]);
+    await login({ phone: u.phone, password: 'not the password' }).expect(401);
+    const unchanged = await testDb.pool().query<{ password_hash: string }>(`SELECT password_hash FROM identity.users WHERE id = $1`, [u.id]);
+    expect(unchanged.rows[0]?.password_hash).toBe(old);
+    await login({ phone: u.phone, password: PASSWORD }).expect(200);
+    const after = await testDb.pool().query<{ password_hash: string; updated_at: Date }>(
+      `SELECT password_hash, updated_at FROM identity.users WHERE id = $1`, [u.id]);
+    expect(after.rows[0]?.password_hash).toMatch(/^scrypt\$32768\$8\$3\$/);
+    expect(after.rows[0]?.updated_at).toEqual(before.rows[0]?.updated_at);
+    await login({ phone: u.phone, password: PASSWORD }).expect(200);
   });
 
   it('gives the CSRF token that the session\'s changes need', async () => {

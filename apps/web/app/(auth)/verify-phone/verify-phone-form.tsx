@@ -48,7 +48,7 @@ export function VerifyPhoneForm() {
     );
   }
   return (
-    <form onSubmit={(e) => void verify(e)} noValidate className="flex flex-col gap-4">
+    <form method="post" onSubmit={(e) => void verify(e)} noValidate className="flex flex-col gap-4">
       <p className="text-sm">We sent a 6-digit code by SMS. It works for 10 minutes.</p>
       {problem === null ? null : <Alert>{summary(problem)}</Alert>}
       {notice === null ? null : <Alert tone="success">{notice}</Alert>}

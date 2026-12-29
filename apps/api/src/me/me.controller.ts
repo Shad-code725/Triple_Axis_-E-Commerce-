@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { SignedIn } from '../common/access';
 import { email, phone } from '../common/contact-fields';
 import { assertIfMatch, etagOf } from '../common/etag';
-import { parseListQuery } from '../common/pagination';
+import { ListParams, type ListQuery } from '../common/pagination';
 import type { ApiRequest } from '../common/request-context';
 import { ZodBodyPipe } from '../common/validation';
 import { MeService } from './me.service';
@@ -60,8 +60,7 @@ export class MeController {
   }
 
   @Get('consents') @SignedIn()
-  async consents(@Req() req: ApiRequest, @Query() query: Record<string, unknown>) {
-    const list = parseListQuery(query);
+  async consents(@Req() req: ApiRequest, @ListParams() list: ListQuery) {
     return this.me.consents(principalId(req), list.limit, list.cursor);
   }
 

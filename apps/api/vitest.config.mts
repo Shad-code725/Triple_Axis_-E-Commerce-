@@ -6,5 +6,12 @@ export default defineConfig({
   test: {
     hookTimeout: 120_000,
     testTimeout: 30_000,
+    // Coverage by module (NFR-MNT-01; tooling/coverage-report/by-module.mjs). Only with --coverage (pnpm test:coverage).
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/testing/**', 'src/main.ts'],
+      reporter: ['text-summary', 'json-summary'],
+    },
   },
 });

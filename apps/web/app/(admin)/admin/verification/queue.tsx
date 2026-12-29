@@ -231,7 +231,7 @@ function CaseScreen({ me, kase, onBack, onDecided }: { me: Me; kase: QueueCase; 
           )}
         </div>
         <Card title="Decision">
-          <form onSubmit={(e) => void decide(e)} className="flex flex-col gap-4" noValidate>
+          <form method="post" onSubmit={(e) => void decide(e)} className="flex flex-col gap-4" noValidate>
             {problem === null || fieldMessage(problem, 'reason') !== undefined ? null : <Alert>{summary(problem)}</Alert>}
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-sm font-semibold">What do you decide?</legend>

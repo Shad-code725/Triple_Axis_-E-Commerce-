@@ -70,7 +70,7 @@ export function Suspension({ organisation }: { organisation: string | null }) {
         </Alert>
       )}
       <Card>
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+        <form method="post" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
           {problem === null || problem.errors.length > 0 ? null : <Alert>{summary(problem)}</Alert>}
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-semibold">Who</legend>
