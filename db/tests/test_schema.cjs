@@ -339,6 +339,22 @@ async function expectValue(db, name, sql, params, check) {
   for (let i = 0; i < 8; i += 1) await q("INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes, sort_order) VALUES ($1, 'images/' || $2, 'h', 'image/jpeg', 1000, $2::int)", [drill, String(i)]);
   await expectError(db, 'a product has at most 8 images (setting)', "INSERT INTO catalog.product_images (product_id, storage_key, sha256, content_type, size_bytes) VALUES ($1, 'images/9', 'h', 'image/jpeg', 1000)", [drill], /at most 8 images/);
 
+  // ---- a fixed search_path (19_search_path.sql; Sprint 5 task 9)
+  const fns = await q(`SELECT n.nspname || '.' || p.proname AS name, p.prosecdef AS definer,
+                              (SELECT c FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%') AS sp
+                         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                        WHERE n.nspname IN ('identity','catalog','orders','payments','rfq','platform','public')`);
+  const HELPERS = ['platform.current_org_id', 'platform.current_user_id'];
+  const unpinned = fns.filter((f) => f.sp === null && !HELPERS.includes(f.name)).map((f) => f.name);
+  if (fns.length > 0 && unpinned.length === 0) ok(`every one of ${fns.length} functions but the two session helpers has a fixed search_path`);
+  else bad('every function has a fixed search_path', unpinned.join(', ') || 'no functions found');
+  const helpers = fns.filter((f) => HELPERS.includes(f.name));
+  if (helpers.length === 2 && helpers.every((f) => f.sp === null && !f.definer)) ok('the session helpers stay inlinable for the policies (no settings, invoker rights)');
+  else bad('the session helpers stay inlinable', JSON.stringify(helpers));
+  const definers = fns.filter((f) => f.definer && f.sp !== 'search_path=pg_catalog, pg_temp').map((f) => f.name);
+  if (definers.length === 0) ok('every SECURITY DEFINER function searches pg_catalog, pg_temp only');
+  else bad('every SECURITY DEFINER function searches pg_catalog, pg_temp only', definers.join(', '));
+
   // ---- row-level security (07_rls.sql; the full policy set is checked in tests/test_rls.cjs)
   // Another seller's draft must stay invisible; active B2C listings are public by design (ADR 0003).
   await q("INSERT INTO catalog.products (seller_org_id, category_id, title) VALUES ($1,$2,'Other seller item')", [supplier2, cat]);
