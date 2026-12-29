@@ -1,6 +1,6 @@
 # Sprint 1 task 3. Runs on every pull request and on main (Architecture 8.2, NFR-MNT-01: CI blocks merges
-# that fail tests; NFR-SEC-04/05: dependency and secret scans). Make the three jobs required checks in the
-# branch protection rule for main.
+# that fail tests; NFR-SEC-04/05: dependency, container and secret scans). Make every job a required check
+# in the branch protection rule for main.
 name: CI
 
 on:
@@ -128,6 +128,38 @@ jobs:
           done
       - name: Module tests (mocked AWS)
         run: tofu -chdir=infra/modules/environment test
+
+  images:
+    name: Container images, scan and SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      # Sprint 5 task 6 (NFR-SEC-04, TC-NFR-SEC-04): both images built as ECS Fargate will run them (ADR 0006).
+      - name: Build the images
+        run: |
+          docker build -f apps/api/Dockerfile -t "mercado-atlas/api:$GITHUB_SHA" .
+          docker build -f apps/web/Dockerfile -t "mercado-atlas/web:$GITHUB_SHA" .
+      # Not root; no .git, .env, sources or tests; no critical or high finding or secret in any layer
+      # (Architecture 8.2). Each unit's SBOM and full scan are kept with the run (ASVS V15.1.2).
+      - name: Check, scan and write the SBOMs
+        run: |
+          status=0
+          for unit in api web; do
+            echo "::group::$unit"
+            tooling/images/check.sh "$unit" "mercado-atlas/$unit:$GITHUB_SHA" "$RUNNER_TEMP/images" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-sbom-and-scan
+          path: ${{ runner.temp }}/images
+          retention-days: 90
+          if-no-files-found: ignore
 
   dependencies:
     name: Dependency scan

@@ -10,9 +10,9 @@
 
 | | Level 1 | Level 2 | Total |
 |---|---|---|---|
-| Met | 49 | 82 | 131 |
+| Met | 50 | 83 | 133 |
 | Not applicable | 14 | 64 | 78 |
-| Gap | 7 | 37 | 44 |
+| Gap | 6 | 36 | 42 |
 | Total | 70 | 183 | 253 |
 
 - **Met** names the file, test, CI job or document that shows it. "Checked on the running apps" means a request against the local environment on 28 December 2026.
@@ -26,7 +26,6 @@ No gap is rated Critical or High under Test Plan 9.1: none puts money, another t
 | Gap | Severity | Controls | What closes it | Decision |
 |---|---|---|---|---|
 | Sprint 5 task 3, security headers | | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V5.4.1, V14.2.2, V14.3.2 | Closed 28 December 2026 by task 3 | Closed |
-| Sprint 5 task 6, Dockerfiles and image scan | as rated by the scan | V13.4.1, V15.1.2 | That task | Planned |
 | Staging, blocked until the AWS account exists (see "Blocked until an AWS account exists" in `docs/SPRINT-5.md`) | as rated by the scan | V4.1.2, V4.2.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.2, V12.3.3, V12.3.4, V16.4.3 | That task | Planned |
 | G1. Password screening | Medium | V6.1.2, V6.2.4, V6.2.11, V6.2.12 | Refuse common passwords and the documented context words at sign-up and reset, from a list kept in the code (no outside service). A breached-password check against an online service sends part of a hash to a third party, so it needs a decision with counsel (DPPL). Changes what sign-up refuses, so the product owner decides. V6.2.4 is a level 1 control. | Product owner, open |
 | G2. Password and recovery code hashing | Medium | V6.5.2, V11.4.2 | Closed 28 December 2026 at the product owner's request: scrypt N=2^15, r=8, p=3 with old hashes upgraded at sign-in; recovery codes with scrypt and a random salt. | Closed |
@@ -498,7 +497,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
-| V13.4.1 | 1 | Gap | There is no deployment image yet; the Dockerfiles must leave `.git` out. | Task 6 |
+| V13.4.1 | 1 | Met | The images are built from an allow-list context (`.dockerignore`) and CI fails when an image holds a `.git` folder or an `.env` file (`tooling/images/check.sh`, CI job "Container images, scan and SBOM"). |  |
 | V13.4.2 | 2 | Met | The web app runs a production build and the API has no debug mode; the development message sender is refused in production (ADR 0007). Problem details carry no stack traces (`common/problem.filter.ts`). |  |
 | V13.4.3 | 2 | Met | Neither the API nor the web app lists directories (checked on the running apps). |  |
 | V13.4.4 | 2 | Met | `TRACE` gets 404 from the API and 405 from the web app (checked on the running apps). |  |
@@ -537,7 +536,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
 | V15.1.1 | 1 | Met | The Test Plan sets the response times by severity (section 9.1, proposed) and NFR-SEC-04 forbids a release with an open critical or high vulnerability; CI fails on a high finding (`pnpm audit --audit-level high`). |  |
-| V15.1.2 | 2 | Gap | No software bill of materials is produced; the lockfile `pnpm-lock.yaml` is the only inventory. | Task 6 |
+| V15.1.2 | 2 | Met | A CycloneDX software bill of materials for each image, OS packages and Node packages, is written by `tooling/images/check.sh` and kept with every CI run for 90 days, beside the lockfile `pnpm-lock.yaml`. |  |
 | V15.1.3 | 2 | Gap | Resource-heavy work (file scans, image re-encoding, password hashing) is limited in code but not listed in one document. | G7 |
 
 **V15.2 Security Architecture and Dependencies**
@@ -546,7 +545,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 |---|---|---|---|---|
 | V15.2.1 | 1 | Met | The dependency scan runs on every pull request and on main and fails on a high finding (CI job "Dependency scan"). |  |
 | V15.2.2 | 2 | Met | Uploads have size limits and are checked in the background, off the request; password hashing and auth routes have tighter request limits (ADR 0007, 0008). |  |
-| V15.2.3 | 2 | Met | Production refuses the development message sender and development keys; demo accounts and seed data are local or demo only. The image contents are checked again in task 6. |  |
+| V15.2.3 | 2 | Met | The images hold compiled code and production dependencies only, with no shell, sources or tests, and CI checks this (`tooling/images/check.sh`). Production refuses development keys and does not fall back to the development message sender, which must be named (`MESSAGE_SENDER=dev`) while no SMS gateway exists. Demo accounts and seed data are local or demo only. |  |
 
 **V15.3 Defensive Coding**
 

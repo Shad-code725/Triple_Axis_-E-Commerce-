@@ -1,0 +1,10 @@
+# Image scan findings accepted for now (tooling/images/check.sh; Sprint 5 task 6). Each entry names the
+# finding, why it is accepted and when the acceptance ends; past that date the build fails again.
+vulnerabilities:
+  - id: CVE-2026-146838
+    paths: []
+    statement: >-
+      glibc (libc6 2.41-12+deb13u6) in the distroless Debian 13 base of both images. Debian has released no
+      fix and the base is the newest one. Accepted by the product owner on 29 December 2026 for 30 days:
+      bump the base image digests when Debian's fix lands, or renew. The R1 gate still settles it.
+    expired_at: 2027-01-28

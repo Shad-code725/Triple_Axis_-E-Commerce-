@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type { NextConfig } from 'next';
 import { STATIC_HEADERS } from './lib/security-headers';
 
@@ -7,6 +8,10 @@ import { STATIC_HEADERS } from './lib/security-headers';
 const apiUrl = process.env.API_URL ?? 'http://localhost:3001';
 
 const config: NextConfig = {
+  // The image build (Dockerfile, Sprint 5 task 6) sets NEXT_STANDALONE=1: a self-contained server with only
+  // the files it traces, from the repository root so the shared package is included. Local runs and the
+  // end-to-end tests keep next start.
+  ...(process.env.NEXT_STANDALONE === '1' ? { output: 'standalone' as const, outputFileTracingRoot: join(__dirname, '..', '..') } : {}),
   transpilePackages: ['@mercado-atlas/shared'],
   // No framework banner (Sprint 5 task 3).
   poweredByHeader: false,
