@@ -103,7 +103,8 @@ describe('staff review of a product (Sprint 5 task 1; the R1 gate)', () => {
     });
     expect(first.variants).toEqual([expect.objectContaining({ unit: 'piece', price: 68000, on_hand: 12 })]);
     expect(JSON.stringify(q.body)).not.toContain('unit_cost');
-    expect(JSON.stringify(q.body)).not.toContain('52000');
+    // The cost as a number anywhere in the body (a timestamp such as 10:25:36.952000Z holds the digits too).
+    expect(JSON.stringify(q.body)).not.toMatch(/[:,[]52000[,}\]]/);
     expect(first.images).toEqual([expect.objectContaining({ alt_text: 'Cordless drill 18 V, front', url: `/api/v1/staff/products/${drill}/images/${first.images[0].id}` })]);
 
     const paged = await call('ada', 'get', 'staff/products?limit=1').expect(200);
