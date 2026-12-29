@@ -490,7 +490,7 @@ All 29 level 1 and 2 controls (V10.1.1, V10.1.2, V10.2.1, V10.2.2, V10.3.1, V10.
 
 | Control | Level | Status | Evidence or reason | Closes in |
 |---|---|---|---|---|
-| V13.3.1 | 2 | Met | Staging and production secrets live in AWS Secrets Manager (ADR 0006); the API refuses to start in production without its keys (`documents/documents.config.ts`, `mfa/mfa.config.ts`). Task 8 extends the refusal to every secret. |  |
+| V13.3.1 | 2 | Met | Staging and production secrets live in AWS Secrets Manager (ADR 0006); in production the API does not start without the database URL, the Redis URL or either encryption key, names the missing ones without their values and exits with an error (`common/secrets.ts`, `main.ts`); `secrets.startup.test.ts` starts the built API without each one (TC-NFR-SEC-05). |  |
 | V13.3.2 | 2 | Met | The task role may read only this environment's secrets (`secretsmanager:GetSecretValue` on named ARNs, `infra/modules/environment/containers.tf`). |  |
 
 **V13.4 Unintended Information Leakage**

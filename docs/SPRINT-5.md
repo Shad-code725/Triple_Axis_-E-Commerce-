@@ -58,6 +58,10 @@ No new features: the sprint finishes and proves R1. The one exception is task 1,
 8. **Secrets at start-up (NFR-SEC-05; TC-NFR-SEC-05).**
    - The API refuses to start when a required secret is missing (database, Redis, the document-encryption key, session secret) and says which, without printing values; a test starts it without each one.
    - The secret scan of the repository and its full history already runs in CI (gitleaks, every commit); the gate report links its last clean run.
+   - Built: `apps/api/src/common/secrets.ts`, checked first in `main.ts`, before anything connects or reads a key. In production a missing or blank `DATABASE_URL`, `REDIS_URL`, `DOCUMENT_ENCRYPTION_KEY` or `MFA_ENCRYPTION_KEY` stops the start with exit code 1, and one message names every missing secret and what it is for, never a value. Before, the database and Redis fell back to localhost silently, and the two keys refused one at a time. Outside production the local defaults stay.
+   - Built: `secrets.startup.test.ts` compiles the API and starts its real entry point in production: it starts with every secret set (made-up values), and without each one it exits with 1, names it and prints none of the values. With the check taken out, the four refusal cases fail.
+   - Correction to the line above: there is no session secret. Session ids and CSRF tokens are random values kept in Redis, and nothing signs them, so the Redis URL is the secret the sessions need.
+   - Still for task 10: the gate report links the last clean gitleaks run. Staging must still map the Secrets Manager entries to these four names when the services are built (ADR 0006: services come with the first deploy).
 9. **Database functions with a fixed search path (ASVS; defect fix).**
    - Migration 19 sets `search_path` on the 14 functions the Supabase security advisor names (`function_search_path_mutable`), with a schema check that every function in our schemas has one.
 10. **Regression and the gate report.**
